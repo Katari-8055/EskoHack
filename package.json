@@ -1,0 +1,17 @@
+{
+  "name": "packpilot-ai",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Turns a product-team email plus packaging artwork into a designer-ready revision brief.",
+  "scripts": {
+    "setup": "python -m pip install -r backend/requirements.txt && npm --prefix frontend install",
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"python backend/serve.py\" \"npm --prefix frontend run dev\"",
+    "dev:demo": "concurrently -k -n api,web -c cyan,magenta \"python backend/serve.py --demo\" \"npm --prefix frontend run dev\"",
+    "test": "python -m pytest backend/tests -q",
+    "typecheck": "npm --prefix frontend run typecheck",
+    "fixture": "python backend/scripts/build_demo_fixture.py"
+  },
+  "devDependencies": {
+    "concurrently": "9.1.0"
+  }
+}

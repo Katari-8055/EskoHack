@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-canvas text-ink font-sans; }
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  :focus-visible { @apply outline-none ring-2 ring-teal ring-offset-2 ring-offset-canvas; }
+}
+
+@layer components {
+  .card { @apply bg-white rounded-2xl border border-hair shadow-soft; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
+         disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]; }
+  .btn-primary { @apply btn bg-ink text-white hover:bg-ink-soft; }
+  .btn-teal { @apply btn bg-teal text-white hover:bg-teal-600; }
+  .btn-ghost { @apply btn bg-white border border-hair text-ink hover:bg-canvas; }
+  .btn-sm { @apply px-2.5 py-1.5 text-xs rounded-lg; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap border; }
+  .label { @apply text-[11px] font-semibold uppercase tracking-wider text-ink-muted; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .input { @apply w-full rounded-xl border border-hair bg-white px-3 py-2 text-sm placeholder:text-ink-muted/70
+           focus:border-teal focus:ring-2 focus:ring-teal/20 focus:outline-none; }
+}
+
+/* soft atmosphere behind hero sections */
+.hero-glow {
+  background:
+    radial-gradient(600px 280px at 12% -10%, rgba(14,159,154,0.16), transparent 70%),
+    radial-gradient(520px 260px at 92% 0%, rgba(255,107,91,0.13), transparent 70%),
+    radial-gradient(700px 300px at 50% 110%, rgba(217,140,0,0.06), transparent 70%);
+}
+.grid-dots { background-image: radial-gradient(circle at 1px 1px, rgba(15,27,45,0.07) 1px, transparent 0); background-size: 22px 22px; }
+.text-gradient { background: linear-gradient(100deg, #12B3AD 0%, #0E9F9A 40%, #096B67 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.card-hover { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.card-hover:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(15,27,45,0.05), 0 18px 40px -16px rgba(15,27,45,0.22); }
+
+.scrollbar-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: #ddd5c9; border-radius: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
