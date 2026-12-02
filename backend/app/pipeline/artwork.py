@@ -6,22 +6,30 @@ boxes where they overlap and are otherwise marked as vision (approximate).
 """
 from __future__ import annotations
 
+import logging
+import os
 import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Literal, Optional, Tuple
+from typing import List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import pymupdf
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 
 from .. import llm, store
-from ..models import ArtworkElement, ArtworkPage, BBox, Word
+from ..models import ArtworkElement, ArtworkPage, BBox, ExtractionSummary, Word
 
-SPARSE_WORDS = 20
+log = logging.getLogger("packpilot.artwork")
+
+SPARSE_WORDS = int(os.getenv("OCR_SPARSE_WORDS", "20"))
+OCR_DPI = int(os.getenv("OCR_DPI", "300"))
+MAX_OCR_EDGE = 5000
+OCR_CONF_HIGH = float(os.getenv("OCR_CONF_HIGH", "85"))
+OCR_CONF_MEDIUM = float(os.getenv("OCR_CONF_MEDIUM", "60"))
 
 
 # ----------------------------------------------------------------- raw lines
@@ -165,50 +173,195 @@ def _merge_blocks(blocks: List[RawBlock]) -> List[RawBlock]:
 
 
 # ----------------------------------------------------------------- OCR
-def tesseract_available() -> bool:
+@dataclass
+class OCRPreprocessConfig:
+    fix_orientation: bool = True
+    grayscale: bool = True
+    autocontrast: bool = True
+    contrast_factor: float = 1.25
+    denoise: bool = False
+    threshold: Optional[int] = None
+
+
+def _resolve_tesseract_cmd() -> Optional[str]:
+    env_cmd = os.getenv("TESSERACT_CMD", "").strip()
+    if env_cmd:
+        p = Path(env_cmd)
+        if p.exists():
+            return str(p)
+        found = shutil.which(env_cmd)
+        if found:
+            return found
+    cmd = shutil.which("tesseract")
+    if cmd:
+        return cmd
+    if os.name == "nt":
+        candidates = (
+            r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+            r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+        )
+    else:
+        candidates = (
+            "/opt/homebrew/bin/tesseract",
+            "/usr/local/bin/tesseract",
+            "/usr/bin/tesseract",
+        )
+    for cand in candidates:
+        if Path(cand).exists():
+            return cand
+    return None
+
+
+def tesseract_status() -> dict:
+    """Detect Tesseract executable and return availability, path, version, and actionable error."""
     try:
         import pytesseract
+    except ImportError:
+        return {
+            "available": False,
+            "cmd": None,
+            "version": None,
+            "error": "Python package 'pytesseract' is not installed. Run: pip install -r backend/requirements.txt",
+        }
 
-        cmd = shutil.which("tesseract")
-        if not cmd:
-            for cand in (r"C:\Program Files\Tesseract-OCR\tesseract.exe", r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"):
-                if Path(cand).exists():
-                    pytesseract.pytesseract.tesseract_cmd = cand
-                    cmd = cand
-                    break
-        if not cmd:
-            return False
-        pytesseract.get_tesseract_version()
-        return True
-    except Exception:
-        return False
+    env_cmd = os.getenv("TESSERACT_CMD", "").strip()
+    cmd = _resolve_tesseract_cmd()
+    if not cmd:
+        if env_cmd:
+            err = f"TESSERACT_CMD='{env_cmd}' was not found. Verify the path or install Tesseract OCR."
+        else:
+            err = (
+                "Tesseract executable not found. Install Tesseract OCR and add it to PATH, "
+                "or set TESSERACT_CMD in .env."
+            )
+        return {"available": False, "cmd": None, "version": None, "error": err}
+
+    try:
+        pytesseract.pytesseract.tesseract_cmd = cmd
+        ver = pytesseract.get_tesseract_version()
+        return {"available": True, "cmd": cmd, "version": str(ver), "error": None}
+    except Exception as e:
+        return {
+            "available": False,
+            "cmd": cmd,
+            "version": None,
+            "error": f"Tesseract found at '{cmd}' but failed to run: {e}",
+        }
 
 
-def ocr_blocks(png_path: Path, page_no: int) -> List[RawBlock]:
+def tesseract_available() -> bool:
+    return bool(tesseract_status()["available"])
+
+
+def preprocess_for_ocr(img: Image.Image, cfg: Optional[OCRPreprocessConfig] = None) -> Image.Image:
+    """Modular, gentle image preprocessing for packaging artwork OCR."""
+    cfg = cfg or OCRPreprocessConfig()
+    out = img
+    if cfg.fix_orientation:
+        out = ImageOps.exif_transpose(out)
+    if cfg.grayscale:
+        out = out.convert("L")
+    else:
+        out = out.convert("RGB")
+    if cfg.autocontrast:
+        out = ImageOps.autocontrast(out, cutoff=1)
+    if cfg.contrast_factor and cfg.contrast_factor != 1.0:
+        out = ImageEnhance.Contrast(out).enhance(cfg.contrast_factor)
+    if cfg.denoise:
+        out = out.filter(ImageFilter.MedianFilter(size=3))
+    if cfg.threshold is not None:
+        t = int(cfg.threshold)
+        out = out.point(lambda p: 255 if p > t else 0)
+    return out
+
+
+def render_page_for_ocr(original: Path, page_no: int, dpi: int = OCR_DPI) -> Image.Image:
+    """Render a PDF page at OCR_DPI (~300 DPI) or load an image file for OCR."""
+    if original.suffix.lower() == ".pdf":
+        with pymupdf.open(original) as doc:
+            page = doc[page_no - 1]
+            zoom = dpi / 72.0
+            longest = max(page.rect.width, page.rect.height) * zoom
+            if longest > MAX_OCR_EDGE:
+                zoom *= MAX_OCR_EDGE / longest
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    img = Image.open(original)
+    img.load()
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    if max(img.size) > MAX_OCR_EDGE:
+        s = MAX_OCR_EDGE / max(img.size)
+        img = img.resize((int(img.width * s), int(img.height * s)), Image.LANCZOS)
+    return img
+
+
+def _parse_ocr_conf(val) -> Optional[float]:
+    """Normalize a raw Tesseract confidence value to 0-100, or None if missing/invalid."""
+    if val is None or val == "":
+        return None
+    try:
+        c = float(val)
+    except (TypeError, ValueError):
+        return None
+    if c < 0:
+        return None
+    return round(min(100.0, max(0.0, c)), 1)
+
+
+def classify_ocr_confidence(conf: Optional[float]) -> Optional[Literal["high", "medium", "low"]]:
+    if conf is None:
+        return None
+    if conf >= OCR_CONF_HIGH:
+        return "high"
+    if conf >= OCR_CONF_MEDIUM:
+        return "medium"
+    return "low"
+
+
+def ocr_blocks(
+    source: Union[Path, Image.Image],
+    page_no: int,
+    preprocess: Optional[OCRPreprocessConfig] = None,
+) -> List[RawBlock]:
     import pytesseract
 
-    img = Image.open(png_path).convert("RGB")
-    data = pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT, config="--psm 11")
+    if isinstance(source, Image.Image):
+        img = source
+    else:
+        img = Image.open(source)
+        img.load()
+    proc_img = preprocess_for_ocr(img, preprocess)
+    data = pytesseract.image_to_data(proc_img, output_type=pytesseract.Output.DICT, config="--psm 11")
     groups: dict = {}
-    for i, txt in enumerate(data["text"]):
+    texts = data.get("text", [])
+    confs = data.get("conf", [])
+    for i, txt in enumerate(texts):
         txt = (txt or "").strip()
-        conf = float(data["conf"][i])
-        if not txt or conf < 30:
+        if not txt:
             continue
+        raw_conf = confs[i] if i < len(confs) else None
+        conf = _parse_ocr_conf(raw_conf)
         key = (data["block_num"][i], data["par_num"][i])
         lk = data["line_num"][i]
         x, y, w, h = data["left"][i], data["top"][i], data["width"][i], data["height"][i]
-        groups.setdefault(key, {}).setdefault(lk, []).append((RawWord(txt, x, y, x + w, y + h, h * 72 / 200), conf))
+        if w <= 0 or h <= 0:
+            continue
+        groups.setdefault(key, {}).setdefault(lk, []).append((RawWord(txt, x, y, x + w, y + h, h * 72 / OCR_DPI), conf))
     blocks = []
     for key in sorted(groups):
         rb = RawBlock(page=page_no, method="ocr")
-        confs = []
+        weighted_sum = 0.0
+        weight_total = 0
         for lk in sorted(groups[key]):
             ws = [w for w, _ in groups[key][lk]]
-            confs += [c for _, c in groups[key][lk]]
+            for w_obj, c in groups[key][lk]:
+                if c is not None:
+                    wlen = max(len(w_obj.text), 1)
+                    weighted_sum += c * wlen
+                    weight_total += wlen
             for seg in _split_line_on_gaps(ws):
                 rb.lines.append(RawLine(page=page_no, words=seg))
-        rb.conf = round(sum(confs) / len(confs), 1) if confs else None
+        rb.conf = round(weighted_sum / weight_total, 1) if weight_total > 0 else None
         if rb.lines:
             blocks.append(rb)
     return blocks
@@ -281,12 +434,18 @@ def block_to_element(eid: str, b: RawBlock, w: float, h: float) -> ArtworkElemen
             parts.append(rw.text)
             pos += len(rw.text)
             words.append(Word(text=rw.text, bbox=_bbox_norm(b.page, rw.x0, rw.y0, rw.x1, rw.y1, w, h), line=li, start=start, end=pos))
+    is_ocr = b.method == "ocr"
+    conf_level = classify_ocr_confidence(b.conf) if is_ocr else None
     return ArtworkElement(
         id=eid,
         text="".join(parts),
         bbox=_bbox_norm(b.page, b.x0, b.y0, b.x1, b.y1, w, h),
-        method="ocr" if b.method == "ocr" else "native",
-        ocr_confidence=b.conf,
+        method="ocr" if is_ocr else "native",
+        extraction_method="tesseract" if is_ocr else "native_pdf",
+        ocr_confidence=b.conf if is_ocr else None,
+        confidence_level=conf_level,
+        needs_verification=(is_ocr and (conf_level == "low" or b.conf is None)),
+        verification_status="verified" if not is_ocr else "unverified",
         font_size=round(b.size, 2),
         words=words,
     )
@@ -467,6 +626,8 @@ def reconcile_vision(elements: List[ArtworkElement], regions: List[VisionRegion]
         for e in elements:
             if e.bbox.page != page or e.method in ("vision",):
                 continue
+            if e.role == "illustration" and r.role != "illustration":
+                continue
             inter = intersect(vb, e.bbox)
             if inter > 0 and (inter >= 0.5 * area(e.bbox) or inter >= 0.5 * area(vb)):
                 hits.append(e)
@@ -490,11 +651,52 @@ def reconcile_vision(elements: List[ArtworkElement], regions: List[VisionRegion]
         if not text:
             continue
         elements.append(ArtworkElement(
-            id=next_id(), text=text, bbox=vb, method="vision", role=r.role, role_source="vision",
+            id=next_id(), text=text, bbox=vb, method="vision", extraction_method="gemini_vision",
+            ocr_confidence=None, confidence_level=None, needs_verification=(r.role != "illustration"),
+            verification_status="unverified", role=r.role, role_source="vision",
             panel=r.panel, words=[Word(text=text, bbox=vb, line=0, start=0, end=len(text))],
         ))
         added += 1
     return snapped, added, labelled
+
+
+def compute_extraction_summary(elements: List[ArtworkElement], tess_status: Optional[dict] = None) -> ExtractionSummary:
+    st = tess_status if tess_status is not None else tesseract_status()
+    text_els = [e for e in elements if e.text and not e.text.startswith("[")]
+    native_cnt = sum(1 for e in text_els if e.method == "native" or e.extraction_method == "native_pdf")
+    ocr_cnt = sum(1 for e in text_els if e.method == "ocr" or e.extraction_method == "tesseract")
+    vision_cnt = sum(1 for e in text_els if e.method == "vision" or e.extraction_method == "gemini_vision")
+    high_cnt = sum(1 for e in text_els if e.confidence_level == "high")
+    med_cnt = sum(1 for e in text_els if e.confidence_level == "medium")
+    low_cnt = sum(1 for e in text_els if e.confidence_level == "low")
+    unver_low = sum(1 for e in text_els if e.confidence_level == "low" and e.verification_status == "unverified")
+    ver_cnt = sum(1 for e in text_els if e.verification_status == "verified")
+    corr_cnt = sum(1 for e in text_els if e.verification_status == "corrected")
+    return ExtractionSummary(
+        total_elements=len(text_els),
+        native_pdf_elements=native_cnt,
+        ocr_elements=ocr_cnt,
+        vision_elements=vision_cnt,
+        high_confidence_elements=high_cnt,
+        medium_confidence_elements=med_cnt,
+        low_confidence_elements=low_cnt,
+        unverified_low_confidence_elements=unver_low,
+        verified_elements=ver_cnt,
+        corrected_elements=corr_cnt,
+        tesseract_available=bool(st["available"]),
+        tesseract_error=st.get("error"),
+        thresholds={"high": OCR_CONF_HIGH, "medium": OCR_CONF_MEDIUM},
+    )
+
+
+def _usable_native_words(blocks: List[RawBlock], page_no: int) -> int:
+    return sum(
+        1
+        for b in blocks if b.page == page_no
+        for ln in b.lines
+        for w in ln.words
+        if any(c.isalnum() for c in w.text)
+    )
 
 
 # ----------------------------------------------------------------- main entry
@@ -503,6 +705,7 @@ class ArtworkResult:
     elements: List[ArtworkElement]
     detail: str
     warnings: List[str]
+    summary: Optional[ExtractionSummary] = None
 
 
 def read_artwork(pid: str, original: Path, pages: List[ArtworkPage], use_vision: bool) -> ArtworkResult:
@@ -514,45 +717,55 @@ def read_artwork(pid: str, original: Path, pages: List[ArtworkPage], use_vision:
         return f"A{counter[0]:03d}"
 
     blocks: List[RawBlock] = []
-    page_dims: dict[int, Tuple[float, float]] = {}
+    native_dims: dict[int, Tuple[float, float]] = {}
+    ocr_dims: dict[int, Tuple[float, float]] = {}
     image_boxes = []
-    if original.suffix == ".pdf":
+    if original.suffix.lower() == ".pdf":
         nb, sizes, image_boxes = native_blocks(original)
         for pno, w, h in sizes:
-            page_dims[pno] = (w, h)
+            native_dims[pno] = (w, h)
         blocks.extend(nb)
 
-    have_tess = tesseract_available()
-    native_counts = {p.n: 0 for p in pages}
-    for b in blocks:
-        native_counts[b.page] = native_counts.get(b.page, 0) + sum(len(l.words) for l in b.lines)
+    tess_st = tesseract_status()
+    have_tess = bool(tess_st["available"])
+    native_counts = {p.n: _usable_native_words(blocks, p.n) for p in pages}
     for p in pages:
         p.word_count = native_counts.get(p.n, 0)
         p.text_source = "native" if p.word_count else "none"
         if p.word_count < SPARSE_WORDS:
             if have_tess:
-                ob = ocr_blocks(store.page_png_path(pid, p.n), p.n)
-                blocks = [b for b in blocks if b.page != p.n] + ob
-                page_dims[p.n] = (p.width_px, p.height_px)
-                p.word_count = sum(len(l.words) for b in ob for l in b.lines)
-                p.text_source = "ocr"
+                ocr_img = render_page_for_ocr(original, p.n, dpi=OCR_DPI) if original.exists() else Image.open(store.page_png_path(pid, p.n))
+                ob = ocr_blocks(ocr_img, p.n)
+                ocr_word_count = sum(len(l.words) for b in ob for l in b.lines)
+                if ocr_word_count > 0:
+                    # Replace sparse native blocks on this page with OCR blocks to avoid duplicate text
+                    blocks = [b for b in blocks if b.page != p.n] + ob
+                    ocr_dims[p.n] = (ocr_img.width, ocr_img.height)
+                    p.word_count = ocr_word_count
+                    p.text_source = "ocr"
+                elif p.word_count == 0:
+                    p.text_source = "none"
             else:
+                err_msg = tess_st.get("error") or "Tesseract is not installed"
                 warnings.append(
-                    f"Page {p.n}: little or no native text ({p.word_count} words) and Tesseract is not installed, so OCR was skipped"
+                    f"Page {p.n}: little or no native text ({p.word_count} words) and {err_msg}"
                     + ("; relying on Gemini vision boxes (approximate)" if use_vision else "")
                 )
-        if p.n not in page_dims:
-            page_dims[p.n] = (p.width_px, p.height_px)
+        if p.n not in native_dims:
+            native_dims[p.n] = (p.width_px, p.height_px)
 
     blocks = _merge_blocks(blocks)
     elements: List[ArtworkElement] = []
     for b in blocks:
-        w, h = page_dims[b.page]
+        w, h = ocr_dims[b.page] if (b.method == "ocr" and b.page in ocr_dims) else native_dims.get(b.page, (1000.0, 1000.0))
         elements.append(block_to_element(next_id(), b, w, h))
     for pno, (x0, y0, x1, y1) in image_boxes:
-        w, h = page_dims[pno]
+        w, h = native_dims[pno]
         bb = _bbox_norm(pno, x0, y0, x1, y1, w, h)
-        elements.append(ArtworkElement(id=next_id(), text="[illustration]", bbox=bb, method="native", role="illustration", words=[]))
+        elements.append(ArtworkElement(
+            id=next_id(), text="[illustration]", bbox=bb, method="native",
+            extraction_method="native_pdf", verification_status="verified", role="illustration", words=[],
+        ))
 
     classify(elements)
 
@@ -562,7 +775,8 @@ def read_artwork(pid: str, original: Path, pages: List[ArtworkPage], use_vision:
             bars = detect_barcode_bars(store.page_png_path(pid, el.bbox.page), el.bbox)
             if bars:
                 elements.append(ArtworkElement(
-                    id=next_id(), text="[barcode bars]", bbox=bars, method="raster", role="barcode",
+                    id=next_id(), text="[barcode bars]", bbox=bars, method="raster",
+                    extraction_method="raster", verification_status="verified", role="barcode",
                     role_source="raster", panel=el.panel, words=[],
                 ))
 
@@ -588,13 +802,16 @@ def read_artwork(pid: str, original: Path, pages: List[ArtworkPage], use_vision:
     for i, e in enumerate(elements, start=1):
         e.id = f"A{i:03d}"
 
+    summary = compute_extraction_summary(elements, tess_st)
     srcs = ", ".join(f"p{p.n}: {p.word_count} words ({p.text_source})" for p in pages)
     detail = f"{len(elements)} elements; {srcs}{vision_note}"
+    if summary.low_confidence_elements:
+        detail += f"; {summary.low_confidence_elements} low-confidence OCR element(s) flagged for review"
     if not have_tess:
-        detail += "; Tesseract not installed (OCR off)"
+        detail += "; Tesseract not available (OCR off)"
     if panel_notes:
         warnings_detail = "; ".join(panel_notes)
         detail += f"; {warnings_detail}"
     if not any(e.text and not e.text.startswith("[") for e in elements):
         warnings.append("No readable text was found on the artwork. Install Tesseract or set GEMINI_API_KEY to read flattened artwork.")
-    return ArtworkResult(elements=elements, detail=detail, warnings=warnings)
+    return ArtworkResult(elements=elements, detail=detail, warnings=warnings, summary=summary)

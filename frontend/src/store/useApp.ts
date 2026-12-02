@@ -13,6 +13,7 @@ interface AppState {
   toasts: Toast[];
   selectedRowId: string | null;
   focusedProtectedId: string | null;
+  focusedElementId: string | null;
   focusTick: number;                 // bumps when the viewer should pan/zoom + pulse
   recentlyChanged: string[];         // row ids updated by the last answer/resolution
   hoverSentence: string | null;
@@ -27,11 +28,12 @@ interface AppState {
   dismiss: (id: number) => void;
   selectRow: (id: string | null, focus?: boolean) => void;
   focusProtected: (id: string | null) => void;
+  focusElement: (id: string | null, focus?: boolean) => void;
   setRecentlyChanged: (ids: string[]) => void;
   setHover: (s: string | null, c: string | null) => void;
 }
 
-const STEPS: Step[] = ["upload", "analysis", "understand", "impacts", "questions", "review", "export"];
+const STEPS: Step[] = ["upload", "analysis", "verify", "understand", "impacts", "questions", "review", "export"];
 let toastId = 1;
 
 export const useApp = create<AppState>((set, get) => ({
@@ -43,6 +45,7 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   selectedRowId: null,
   focusedProtectedId: null,
+  focusedElementId: null,
   focusTick: 0,
   recentlyChanged: [],
   hoverSentence: null,
@@ -102,8 +105,10 @@ export const useApp = create<AppState>((set, get) => ({
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
 
   selectRow: (id, focus = true) =>
-    set({ selectedRowId: id, focusedProtectedId: null, focusTick: focus ? get().focusTick + 1 : get().focusTick }),
-  focusProtected: (id) => set({ focusedProtectedId: id, selectedRowId: null, focusTick: get().focusTick + 1 }),
+    set({ selectedRowId: id, focusedProtectedId: null, focusedElementId: null, focusTick: focus ? get().focusTick + 1 : get().focusTick }),
+  focusProtected: (id) => set({ focusedProtectedId: id, selectedRowId: null, focusedElementId: null, focusTick: get().focusTick + 1 }),
+  focusElement: (id, focus = true) =>
+    set({ focusedElementId: id, selectedRowId: null, focusedProtectedId: null, focusTick: focus ? get().focusTick + 1 : get().focusTick }),
   setRecentlyChanged: (ids) => {
     set({ recentlyChanged: ids });
     setTimeout(() => set({ recentlyChanged: [] }), 2600);

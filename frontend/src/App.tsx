@@ -10,6 +10,7 @@ import QuestionsPage from "./pages/QuestionsPage";
 import ReviewPage from "./pages/ReviewPage";
 import UnderstandPage from "./pages/UnderstandPage";
 import UploadPage from "./pages/UploadPage";
+import VerifyArtworkPage from "./pages/VerifyArtworkPage";
 import { useApp } from "./store/useApp";
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
   if (needsProject && !project) page = <PageSkeleton />;
   else if (step === "upload") page = <UploadPage />;
   else if (step === "analysis") page = <AnalysisPage />;
+  else if (step === "verify") page = <VerifyArtworkPage />;
   else if (step === "understand") page = <UnderstandPage />;
   else if (step === "impacts") page = <ImpactsPage />;
   else if (step === "questions") page = <QuestionsPage />;

@@ -1,4 +1,4 @@
-import type { AppConfig, BriefRow, Project, ProtectedItem, Readiness, Stage } from "../types";
+import type { AppConfig, ArtworkElement, BriefRow, ExtractionSummary, Project, ProtectedItem, Readiness, Stage } from "../types";
 
 export class ApiError extends Error {
   status: number;
@@ -52,6 +52,12 @@ export const api = {
     return req<{ project_id: string }>("/projects", { method: "POST", body: fd });
   },
   analyze: (id: string) => req<{ started: boolean }>(`/projects/${id}/analyze`, { method: "POST" }),
+  continueAnalysis: (id: string) => req<{ started: boolean }>(`/projects/${id}/continue`, { method: "POST" }),
+  patchElement: (id: string, elementId: string, body: { text?: string; verification_status?: "unverified" | "verified" | "corrected" }) =>
+    req<{ element: ArtworkElement; extraction_summary: ExtractionSummary | null; state: Project["state"] }>(
+      `/projects/${id}/elements/${elementId}`,
+      { ...json(body), method: "PATCH" },
+    ),
   demo: () => req<{ project_id: string }>("/demo", { method: "POST" }),
   get: (id: string) => req<Project>(`/projects/${id}`),
   status: (id: string) =>

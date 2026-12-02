@@ -19,12 +19,13 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
 
 from . import export, llm, store  # noqa: E402
-from .models import (AnswerBody, Project, ProtectedPatch, ResolveBody, RowPatch, default_stages,  # noqa: E402
+from .models import (AnswerBody, ElementPatch, Project, ProtectedPatch, ResolveBody, RowPatch, default_stages,  # noqa: E402
                      now_iso)
 from .pipeline import build_brief, ingest  # noqa: E402
-from .pipeline.artwork import tesseract_available  # noqa: E402
+from .pipeline.artwork import (OCR_CONF_HIGH, OCR_CONF_MEDIUM, compute_extraction_summary,  # noqa: E402
+                               tesseract_available, tesseract_status)
 from .pipeline.build_brief import OpError  # noqa: E402
-from .pipeline.run import run_pipeline  # noqa: E402
+from .pipeline.run import run_downstream_pipeline, run_pipeline  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("packpilot")
@@ -78,12 +79,15 @@ def health():
 
 @app.get("/api/config")
 def config():
+    tess = tesseract_status()
     return {
         "demo_mode": llm.demo_mode(),
         "llm_available": llm.available(),
         "llm_reason": None if llm.available() else llm.unavailable_reason(),
         "model": llm.model_name() if llm.available() else None,
-        "tesseract": tesseract_available(),
+        "tesseract": bool(tess["available"]),
+        "tesseract_status": tess,
+        "ocr_thresholds": {"high": OCR_CONF_HIGH, "medium": OCR_CONF_MEDIUM},
         "demo_fixture": DEMO_FIXTURE.exists(),
         "sample_email": SAMPLE_EMAIL,
         "limits": {"max_mb": ingest.MAX_BYTES // (1024 * 1024), "max_pdf_pages": ingest.MAX_PDF_PAGES,
@@ -117,8 +121,44 @@ def analyze(pid: str):
         raise HTTPException(409, "Demo projects are pre-analysed")
     if p.state not in ("CREATED", "FAILED"):
         raise HTTPException(409, "This project has already been analysed. Upload again to start over.")
-    threading.Thread(target=run_pipeline, args=(pid,), daemon=True).start()
+    threading.Thread(target=run_pipeline, args=(pid,), kwargs={"pause_on_low_confidence": True}, daemon=True).start()
     return {"started": True}
+
+
+@app.post("/api/projects/{pid}/continue")
+def continue_analysis(pid: str):
+    p = store.load(store.valid_id(pid))
+    if p.state == "ANALYZING":
+        raise HTTPException(409, "Analysis is already running")
+    if p.demo:
+        raise HTTPException(409, "Demo projects are pre-analysed")
+    if not p.elements:
+        raise HTTPException(409, "Artwork has not been extracted yet")
+    threading.Thread(target=run_downstream_pipeline, args=(pid,), daemon=True).start()
+    return {"started": True}
+
+
+@app.get("/api/projects/{pid}/elements")
+def get_elements(pid: str):
+    p = store.load(store.valid_id(pid))
+    summary = p.extraction_summary or compute_extraction_summary(p.elements)
+    return {
+        "elements": [e.model_dump(exclude={"words"}) for e in p.elements],
+        "extraction_summary": summary.model_dump(),
+    }
+
+
+@app.patch("/api/projects/{pid}/elements/{element_id}")
+def patch_element(pid: str, element_id: str, body: ElementPatch):
+    p, el = _mutate(
+        store.valid_id(pid),
+        lambda p: build_brief.patch_element(p, element_id, body.text, body.verification_status),
+    )
+    return {
+        "element": el.model_dump(exclude={"words"}),
+        "extraction_summary": p.extraction_summary.model_dump() if p.extraction_summary else None,
+        "state": p.state,
+    }
 
 
 @app.get("/api/projects/{pid}")

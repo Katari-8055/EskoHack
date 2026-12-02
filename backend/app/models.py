@@ -43,14 +43,36 @@ Panel = Literal["front", "back", "side", "unknown"]
 class ArtworkElement(BaseModel):
     id: str
     text: str
+    original_text: Optional[str] = None
     bbox: BBox
     method: Literal["native", "ocr", "vision", "raster"]
+    extraction_method: Optional[Literal["native_pdf", "tesseract", "gemini_vision", "raster"]] = None
     ocr_confidence: Optional[float] = None
+    confidence_level: Optional[Literal["high", "medium", "low"]] = None
+    needs_verification: bool = False
+    verification_status: Literal["unverified", "verified", "corrected"] = "unverified"
+    verified_at: Optional[str] = None
     role: Role = "other"
     role_source: Literal["rules", "vision", "raster"] = "rules"
     panel: Panel = "unknown"
     font_size: Optional[float] = None
     words: List[Word] = Field(default_factory=list)
+
+
+class ExtractionSummary(BaseModel):
+    total_elements: int = 0
+    native_pdf_elements: int = 0
+    ocr_elements: int = 0
+    vision_elements: int = 0
+    low_confidence_elements: int = 0
+    medium_confidence_elements: int = 0
+    high_confidence_elements: int = 0
+    unverified_low_confidence_elements: int = 0
+    verified_elements: int = 0
+    corrected_elements: int = 0
+    tesseract_available: bool = False
+    tesseract_error: Optional[str] = None
+    thresholds: dict = Field(default_factory=lambda: {"high": 85, "medium": 60})
 
 
 class ArtworkPage(BaseModel):
@@ -206,7 +228,7 @@ class Event(BaseModel):
     message: str
 
 
-ProjectState = Literal["CREATED", "ANALYZING", "NEEDS_INPUT", "REVIEW", "FINALIZED", "FAILED"]
+ProjectState = Literal["CREATED", "ANALYZING", "VERIFY_ARTWORK", "NEEDS_INPUT", "REVIEW", "FINALIZED", "FAILED"]
 
 STAGE_DEFS = [
     ("ingest", "Ingest artwork"),
@@ -243,6 +265,7 @@ class Project(BaseModel):
     email_sentences: List[EmailSentence] = Field(default_factory=list)
     artwork_pages: List[ArtworkPage] = Field(default_factory=list)
     elements: List[ArtworkElement] = Field(default_factory=list)
+    extraction_summary: Optional[ExtractionSummary] = None
     changes: List[ExtractedChange] = Field(default_factory=list)
     rows: List[BriefRow] = Field(default_factory=list)
     conflicts: List[Conflict] = Field(default_factory=list)
@@ -280,6 +303,11 @@ class ResolveBody(BaseModel):
 class ProtectedPatch(BaseModel):
     why_protected: Optional[str] = Field(default=None, max_length=1000)
     status: Optional[Literal["active", "removed_by_user"]] = None
+
+
+class ElementPatch(BaseModel):
+    text: Optional[str] = Field(default=None, max_length=5000)
+    verification_status: Optional[Literal["unverified", "verified", "corrected"]] = None
 
 
 class Readiness(BaseModel):

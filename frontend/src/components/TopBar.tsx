@@ -4,6 +4,7 @@ import type { Step } from "../types";
 
 const STEPS: { key: Step; label: string }[] = [
   { key: "upload", label: "Upload" },
+  { key: "verify", label: "Verify Art" },
   { key: "understand", label: "Understand" },
   { key: "impacts", label: "Impacts" },
   { key: "questions", label: "Questions" },
@@ -14,7 +15,8 @@ const STEPS: { key: Step; label: string }[] = [
 export default function TopBar() {
   const { step, go, project, config } = useApp();
   const active = step === "analysis" ? 0 : STEPS.findIndex((s) => s.key === step);
-  const analysed = project && !["CREATED", "ANALYZING", "FAILED"].includes(project.state);
+  const analysed = project && !["CREATED", "ANALYZING", "FAILED", "VERIFY_ARTWORK"].includes(project.state);
+  const artworkExtracted = Boolean(project && (project.elements.length > 0 || project.state === "VERIFY_ARTWORK"));
   const demo = config?.demo_mode || project?.demo;
 
   return (
@@ -37,7 +39,10 @@ export default function TopBar() {
             {STEPS.map((s, i) => {
               const done = i < active;
               const current = i === active;
-              const enabled = s.key === "upload" || (analysed && (s.key !== "export" || project?.state === "FINALIZED"));
+              const enabled =
+                s.key === "upload" ||
+                (s.key === "verify" && artworkExtracted) ||
+                (analysed && (s.key !== "export" || project?.state === "FINALIZED"));
               return (
                 <li key={s.key} className="flex items-center">
                   <button
@@ -78,7 +83,7 @@ export default function TopBar() {
         </div>
       </div>
       <div className="md:hidden px-4 pb-2 text-xs text-ink-muted">
-        Step {Math.max(active, 0) + 1} of 6 · <span className="font-semibold text-ink">{STEPS[Math.max(active, 0)].label}</span>
+        Step {Math.max(active, 0) + 1} of {STEPS.length} · <span className="font-semibold text-ink">{STEPS[Math.max(active, 0)].label}</span>
       </div>
       {/* overall progress line */}
       <div className="h-[2px] w-full bg-transparent" aria-hidden>
