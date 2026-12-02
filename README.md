@@ -50,6 +50,228 @@ Set `GEMINI_API_KEY` and `GEMINI_MODEL` (any vision-capable model) in `.env`. Th
 
 ---
 
+## System design
+
+PackPilot is two processes: a **React single-page app** (what the user sees) and a **FastAPI backend** (which reads the files, runs the analysis and builds the brief). They talk over a small JSON API. Everything is stored as plain files; there is no database. Gemini is optional: every AI step has a rule-based fallback.
+
+### 1. Architecture: what runs where
+
+```mermaid
+flowchart TB
+    subgraph Browser["Browser: React app (port 5180)"]
+        Pages["Pages<br/>Upload · Understand · Questions · Review · Brief"]
+        Comps["Components<br/>ArtworkViewer · ChangeCard · Legend · NextStep"]
+        Store["zustand store<br/>current project, selection, toasts"]
+        Client["api/client.ts<br/>fetch wrapper"]
+        Pages --> Comps
+        Pages --> Store
+        Comps --> Store
+        Store --> Client
+    end
+
+    Proxy["Vite dev proxy<br/>/api/* to :8000"]
+
+    subgraph Server["Backend: FastAPI (port 8000)"]
+        API["main.py<br/>REST endpoints, state gating"]
+        Runner["pipeline/run.py<br/>background thread, 9 stages"]
+        Ops["build_brief.py<br/>answers, resolutions, edits, readiness"]
+        Export["export.py<br/>PDF, annotated PNG, JSON"]
+        LLM["llm.py<br/>Gemini wrapper: schema, retry, fallback models"]
+        FS["store.py<br/>JSON files + uploads, per-project locks"]
+        API --> Runner
+        API --> Ops
+        API --> Export
+        Runner --> LLM
+        Runner --> FS
+        Ops --> FS
+        Export --> FS
+    end
+
+    Gemini[("Google Gemini API<br/>optional")]
+    Disk[("backend/data/<br/>projects/*.json · uploads/")]
+
+    Client <--> Proxy <--> API
+    LLM -.-> Gemini
+    FS --> Disk
+```
+
+### 2. Which technology is responsible for what
+
+| Layer | Technology | Responsible for |
+|---|---|---|
+| UI framework | **React 18 + TypeScript**, built with **Vite** | Screens, routing by URL hash, type-safe data shapes (`types/index.ts` mirrors the backend models) |
+| Styling & motion | **Tailwind CSS**, **Framer Motion**, **lucide-react** | Design tokens, layout, the shared colour language (`lib/visual.ts`), transitions, icons |
+| Client state | **zustand** | Current project, selected change, notifications, navigation |
+| API server | **FastAPI + Uvicorn** | Endpoints, upload validation, background analysis, 409 gating for finalize/export |
+| Data contracts | **Pydantic v2** | Every model (Project, BriefRow, Conflict, …), request bodies, and the JSON schemas Gemini must follow |
+| PDF reading | **PyMuPDF** | Native text with exact boxes, page rendering at 200 DPI, PDF layers (dieline on/off), drawing order (hidden text), crease lines (panels) |
+| OCR (optional) | **Tesseract** via pytesseract | Text from flattened images and scanned PDFs |
+| AI (optional) | **Google Gemini** via google-genai | Change extraction from the email, vision roles/panels/descriptions, extra impact and conflict review |
+| Text matching | **rapidfuzz** | Fuzzy location of quoted text when wording differs slightly |
+| Images | **Pillow + NumPy** | Downscaling for Gemini, barcode stripe detection, annotated artwork |
+| Brief PDF | **ReportLab** | The revision brief: table, Do-not-change list, annotated artwork, Q&A, watermark |
+| Storage | **JSON files** on disk | One file per project; originals stored read-only |
+| Tests | **pytest**, **Playwright** (manual E2E) | Pipeline and gating tests, incl. the real carton; browser click-through |
+
+### 3. End-to-end flow (one review)
+
+```mermaid
+sequenceDiagram
+    actor U as Brand manager
+    participant FE as React app
+    participant API as FastAPI
+    participant P as Pipeline thread
+    participant G as Gemini (optional)
+    participant S as JSON store
+
+    U->>FE: Drop artwork + paste email, click Analyse
+    FE->>API: POST /api/projects (multipart)
+    API->>S: validate, save original read-only, create project
+    FE->>API: POST /projects/{id}/analyze
+    API-)P: start background run
+    loop every ~0.5 s
+        FE->>API: GET /projects/{id}/status
+        API-->>FE: stage list with live details
+    end
+    P->>G: extract changes, read artwork (if available)
+    G-->>P: structured JSON (validated) or error, then rules fallback
+    P->>S: rows, conflicts, questions, protected list
+    FE->>API: GET /projects/{id}
+    API-->>FE: full project + readiness
+    U->>FE: answer questions, resolve conflicts
+    FE->>API: POST /questions/{qid}/answer, /conflicts/{cid}/resolve
+    API->>S: recompute only the affected rows
+    U->>FE: approve / edit / reject each change
+    FE->>API: PATCH /rows/{row_id}
+    U->>FE: Generate revision brief
+    FE->>API: POST /finalize
+    API-->>FE: 409 + blockers, or FINALIZED
+    U->>FE: Download
+    FE->>API: GET /export/pdf | annotated.png | json
+    API-->>FE: generated on demand from the saved project
+```
+
+### 4. The analysis pipeline (9 stages)
+
+Each stage writes its status (`pending / running / done / failed`) and a one-line detail, which the "Analysing your files" screen shows live.
+
+```mermaid
+flowchart TD
+    A["Upload: artwork + email"] --> S1
+    S1["1 Ingest<br/>check type, size, pages<br/>store original read-only, render PNG"] --> S2
+    S2["2 Split email<br/>S1..Sn, quotes kept intact"] --> S3
+    S3["3 Read artwork<br/>native text, OCR, vision<br/>roles and panels"] --> S4
+    S4{"4 Extract changes<br/>Gemini available?"}
+    S4 -- yes --> G4["Gemini + schema<br/>each change cites S#"]
+    S4 -- "no / error" --> R4["Rule-based extractor"]
+    G4 --> S5
+    R4 --> S5
+    S5["5 Locate<br/>exact, normalised, fuzzy<br/>every occurrence, word boxes"] --> S6
+    S6["6 Impacts<br/>impact_checklist.json<br/>follow-on rows only if printed"] --> S7
+    S7["7 Conflicts<br/>rules first, optional AI review"] --> S8
+    S8["8 Questions<br/>missing facts, never guessed"] --> S9
+    S9["9 Build brief<br/>rows, Do-not-change list, readiness"] --> D{"Anything open?"}
+    D -- "questions or conflicts" --> N["NEEDS_INPUT"]
+    D -- none --> V["REVIEW"]
+```
+
+| Stage | Module | Input | Output |
+|---|---|---|---|
+| 1 Ingest | `pipeline/ingest.py` | Uploaded file | Read-only original, `page_N.png` |
+| 2 Split email | `pipeline/email_split.py` | Email text | Sentences S1..Sn |
+| 3 Read artwork | `pipeline/artwork.py` | PDF/PNG/JPG | Elements: text, box, role, panel |
+| 4 Extract changes | `pipeline/extract_changes.py` + `llm.py` | Sentences | Changes (old, new, action, sources) |
+| 5 Locate | `pipeline/locate.py` | Changes + elements | Direct rows with locations and evidence |
+| 6 Impacts | `pipeline/impacts.py` + `data/impact_checklist.json` | Changes + elements | Follow-on rows, check results |
+| 7 Conflicts | `pipeline/conflicts.py` | Findings from 5–6 | Conflicts with options |
+| 8 Questions | `pipeline/questions.py` | Needs from 5–6 | Questions with per-choice effects |
+| 9 Build brief | `pipeline/build_brief.py` | Everything above | Ordered rows, protected items, state |
+
+### 5. How the artwork is read (stage 3 in detail)
+
+```mermaid
+flowchart TD
+    F["Artwork file"] --> T{"PDF?"}
+    T -- yes --> L["Read dieline labels + crease lines<br/>(panel edges and names)"]
+    L --> H["Switch off non-printing layers<br/>Cut, Crease, Dimensions, *.ARD"]
+    H --> X["Extract text with exact boxes<br/>skip text covered by later shapes<br/>merge stacked duplicate letters<br/>read letter-spaced type as words"]
+    X --> C["Rebuild curved headlines<br/>merge wrapped lines and badges"]
+    T -- "no (image)" --> O
+    C --> Q{"Enough text on the page?"}
+    Q -- no --> O["OCR with Tesseract<br/>(if installed)"]
+    Q -- yes --> K
+    O --> K["Classify roles by rules<br/>ingredients, nutrition, claims, weight, ..."]
+    K --> B["Barcode: barcode layer, then bars above digits,<br/>then stripe pattern in the image"]
+    B --> V{"Gemini available?"}
+    V -- yes --> VI["Vision: roles, panels, picture descriptions<br/>snapped onto real text boxes"]
+    V -- no --> P
+    VI --> P["Panels: dieline columns, then vision, then content rules"]
+    P --> E["Artwork elements"]
+```
+
+### 6. Project states
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED: upload
+    CREATED --> ANALYZING: analyze
+    ANALYZING --> FAILED: stage error
+    FAILED --> ANALYZING: re-analyze
+    ANALYZING --> NEEDS_INPUT: questions or conflicts open
+    ANALYZING --> REVIEW: nothing open
+    NEEDS_INPUT --> REVIEW: last answer / resolution
+    REVIEW --> FINALIZED: finalize (every row decided, no TBC)
+    FINALIZED --> REVIEW: any later edit
+```
+
+Finalize and every export return **409 with the list of blockers** until all questions are answered, all conflicts resolved and every row is approved, edited or rejected. Rows are never approved automatically.
+
+### 7. Data model
+
+```mermaid
+erDiagram
+    PROJECT ||--o{ EMAIL_SENTENCE : "split into"
+    PROJECT ||--o{ ARTWORK_ELEMENT : "read from artwork"
+    PROJECT ||--o{ EXTRACTED_CHANGE : "requested in email"
+    PROJECT ||--o{ BRIEF_ROW : "one per change"
+    PROJECT ||--o{ CONFLICT : "email vs artwork"
+    PROJECT ||--o{ QUESTION : "missing information"
+    PROJECT ||--o{ PROTECTED_ITEM : "do not change"
+    PROJECT ||--o{ IMPACT_CHECK : "checklist result"
+    EXTRACTED_CHANGE ||--o{ BRIEF_ROW : "direct + follow-on rows"
+    BRIEF_ROW ||--o{ LOCATION : "where on artwork"
+    LOCATION }o--o{ ARTWORK_ELEMENT : "boxes from"
+    QUESTION }o--o{ BRIEF_ROW : "fills new value of"
+    CONFLICT }o--o{ BRIEF_ROW : "blocks until resolved"
+    EMAIL_SENTENCE }o--o{ EXTRACTED_CHANGE : "cited by"
+```
+
+Key fields of a **BriefRow**: `element`, `current_value`, `new_value` (or `TBC`), `locations[]` (boxes + plain-English label + exact/approximate), `reason`, `source` (`Email S2`, `User answer Q3`, `User edit`), `type` (direct/follow-on), `confidence` (high/check/unconfirmed), `status` (pending/accepted/edited/rejected), `needs_human_review`. All models are in `backend/app/models.py` and mirrored in `frontend/src/types/index.ts`.
+
+### 8. Where things live
+
+```
+backend/
+  app/main.py              REST API, state gating, demo replay
+  app/models.py            Pydantic models (the data contract)
+  app/llm.py               Gemini: schema, retry, fallback models, thinking level
+  app/store.py             JSON persistence, UUID-only ids, per-project locks
+  app/export.py            brief PDF, annotated PNG, JSON
+  app/pipeline/            the 9 stages (+ run.py, context.py)
+  data/impact_checklist.json   follow-on checks and question templates
+  data/demo_fixture.json   recorded run for the offline demo
+  data/projects/{id}.json  one file per project
+  data/uploads/{id}/       original (read-only) + page_N.png
+frontend/src/
+  pages/                   one per workflow step
+  components/              ArtworkViewer, ChangeCard, Legend, NextStep, BriefTable, ...
+  lib/visual.ts            the colour/icon/label language
+  store/useApp.ts          app state (zustand)
+  api/client.ts            typed API calls
+```
+
+---
+
 ## How it works
 
 | Stage | What happens |
