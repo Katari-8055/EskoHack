@@ -2,11 +2,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Lock, Maximize2, Minus, MousePointerClick, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { ATTENTION_HEX, CATEGORY, rowAttention, rowCategory, rowNumber, type Category } from "../lib/visual";
+import { ATTENTION_HEX, CATEGORY, STATUS, displayStatus, rowAttention, rowCategory, rowNumber, type Category } from "../lib/visual";
 import { useApp } from "../store/useApp";
 import type { BBox, BriefRow, Project } from "../types";
 import type { RowAction } from "./BriefTable";
-import { CategoryChip, Pin, StatusBadge, ValueDiff } from "./ChangeCard";
+import { Pin } from "./ChangeCard";
 import { LegendBar } from "./Legend";
 import { Spinner } from "./ui";
 
@@ -24,6 +24,60 @@ interface Box {
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const isWholePage = (b: BBox) => b.x0 === 0 && b.y0 === 0 && b.x1 === 1 && b.y1 === 1;
+
+/** The pop-up on the artwork: a glance, not a page. Old → new on one line; details live in the card. */
+function CompactChange({ row, project, busy, onClose, onQuick }: {
+  row: BriefRow; project: Project; busy: string | null; onClose: () => void;
+  onQuick: (row: BriefRow, s: "accepted" | "rejected") => void;
+}) {
+  const cat = rowCategory(row);
+  const m = CATEGORY[cat];
+  const st = STATUS[displayStatus(row, project)];
+  const tbc = row.new_value_status === "tbc";
+  const pending = row.status === "pending";
+  const after = tbc ? null
+    : cat === "empty" ? "Leave empty" : cat === "remove" ? "Remove" : cat === "keep" ? "No change" : row.new_value;
+  const strike = !tbc && (cat === "change" || cat === "remove" || cat === "empty");
+  const attention = pending ? rowAttention(row, project).filter((a) => a.key !== "input") : [];
+
+  return (
+    <>
+      <div className="flex items-center gap-1.5">
+        <Pin row={row} size={20} />
+        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold" title={`${m.label}: ${row.element}`}>{row.element}</p>
+        <span title={st.label} aria-label={st.label}>
+          <st.Icon size={14} className={st.label.startsWith("Approved") ? "text-ok" : st.label === "Rejected" ? "text-slate-500" : "text-ink-muted"} />
+        </span>
+        <button onClick={onClose} className="rounded p-0.5 text-ink-muted hover:text-ink" aria-label="Close"><X size={13} /></button>
+      </div>
+      <p className="mt-1.5 text-[13px] leading-snug">
+        <span className={`text-ink-muted ${strike ? "line-through decoration-bad/50" : ""}`}>{row.current_value}</span>
+        <span className="mx-1 text-ink-muted" aria-label="becomes">→</span>
+        {tbc
+          ? <span className="font-semibold text-amber-700">needs your answer</span>
+          : <span className="font-semibold" style={{ color: cat === "keep" ? "#475569" : cat === "remove" || cat === "empty" ? "#A32E2A" : "#0F1B2D" }}>{after}</span>}
+      </p>
+      {attention.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {attention.map((a) => (
+            <span key={a.key} className="chip border-amber/40 bg-amber-50 py-0 text-[10.5px] text-amber-700" title={a.meaning}><a.Icon size={10} />{a.label}</span>
+          ))}
+        </div>
+      )}
+      {pending && (
+        <div className="mt-2 flex gap-1.5">
+          <button className="btn-sm btn flex-1 bg-ok py-1 text-white hover:bg-ok-700" disabled={!!busy || tbc}
+            onClick={() => onQuick(row, "accepted")} title={tbc ? "Answer the question first" : "Approve"}>
+            {busy === "accepted" ? <Spinner size={11} /> : <Check size={12} />} Approve
+          </button>
+          <button className="btn-sm btn-ghost flex-1 py-1 text-bad-700" disabled={!!busy} onClick={() => onQuick(row, "rejected")}>
+            {busy === "rejected" ? <Spinner size={11} /> : <X size={12} />} Reject
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 
 export default function ArtworkViewer({ project, act }: { project: Project; act: RowAction }) {
   const { selectedRowId, focusedProtectedId, focusTick, selectRow, focusProtected } = useApp();
@@ -170,9 +224,9 @@ export default function ArtworkViewer({ project, act }: { project: Project; act:
   if (sel && cw) {
     const sx1 = sel.x1 * W * t.s + t.x, sx0 = sel.x0 * W * t.s + t.x;
     const sy0 = sel.y0 * H * t.s + t.y, sy1 = sel.y1 * H * t.s + t.y;
-    const PW = Math.min(320, cw - 24);
+    const PW = Math.min(260, cw - 24);
     const left = sx1 + 16 + PW < cw ? sx1 + 16 : sx0 - 16 - PW > 0 ? sx0 - 16 - PW : clamp(sx0, 12, cw - PW - 12);
-    const top = sx1 + 16 + PW < cw || sx0 - 16 - PW > 0 ? clamp(sy0 - 8, 12, ch - 230) : clamp(sy1 + 12, 12, ch - 230);
+    const top = sx1 + 16 + PW < cw || sx0 - 16 - PW > 0 ? clamp(sy0 - 8, 12, ch - 150) : clamp(sy1 + 12, 12, ch - 150);
     pop = { left, top };
   }
 
@@ -297,46 +351,21 @@ export default function ArtworkViewer({ project, act }: { project: Project; act:
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="absolute z-20 w-[min(320px,calc(100%-24px))] rounded-2xl border border-hair bg-white p-3.5 shadow-lift"
+              className="absolute z-20 w-[min(260px,calc(100%-24px))] rounded-xl border border-hair bg-white p-2.5 shadow-lift"
               style={{ left: pop.left, top: pop.top }}
               onPointerDown={(e) => e.stopPropagation()}
             >
-              <button onClick={() => (selectedRow ? selectRow(null, false) : focusProtected(null))} className="absolute right-2 top-2 rounded p-1 text-ink-muted hover:text-ink" aria-label="Close">
-                <X size={14} />
-              </button>
-              {selectedRow ? (
-                <>
-                  <div className="flex items-center gap-2 pr-6">
-                    <Pin row={selectedRow} size={22} />
-                    <p className="min-w-0 truncate text-sm font-semibold">{selectedRow.element}</p>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <CategoryChip row={selectedRow} />
-                    <StatusBadge row={selectedRow} project={project} />
-                  </div>
-                  <div className="mt-2.5"><ValueDiff row={selectedRow} compact /></div>
-                  {rowAttention(selectedRow, project).map((a) => (
-                    <p key={a.key} className="mt-2 flex items-start gap-1.5 text-xs text-amber-700"><a.Icon size={12} className="mt-0.5 shrink-0" />{a.label}: {a.meaning}</p>
-                  ))}
-                  {selectedRow.status === "pending" && (
-                    <div className="mt-3 flex gap-2">
-                      <button className="btn-sm btn flex-1 bg-ok text-white hover:bg-ok-700" disabled={!!busy || selectedRow.new_value_status === "tbc"}
-                        onClick={() => quick(selectedRow, "accepted")} title={selectedRow.new_value_status === "tbc" ? "Answer the question first" : "Approve"}>
-                        {busy === "accepted" ? <Spinner size={12} /> : <Check size={13} />} Approve
-                      </button>
-                      <button className="btn-sm btn-ghost flex-1 text-bad-700" disabled={!!busy} onClick={() => quick(selectedRow, "rejected")}>
-                        {busy === "rejected" ? <Spinner size={12} /> : <X size={13} />} Reject
-                      </button>
+              {selectedRow ? <CompactChange row={selectedRow} project={project} busy={busy} onClose={() => selectRow(null, false)} onQuick={quick} />
+                : selectedProt ? (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <Lock size={13} className="shrink-0 text-slate-500" aria-label="Do not change" />
+                      <p className="min-w-0 flex-1 truncate text-[13px] font-semibold" title={selectedProt.element}>{selectedProt.element}</p>
+                      <button onClick={() => focusProtected(null)} className="rounded p-0.5 text-ink-muted hover:text-ink" aria-label="Close"><X size={13} /></button>
                     </div>
-                  )}
-                </>
-              ) : selectedProt ? (
-                <>
-                  <p className="flex items-center gap-2 pr-6 text-sm font-semibold"><Lock size={14} className="text-slate-500" /> Do not change</p>
-                  <p className="mt-1 text-sm">{selectedProt.element}</p>
-                  <p className="mt-1.5 text-xs text-ink-muted">{selectedProt.why_protected}</p>
-                </>
-              ) : null}
+                    <p className="mt-1 line-clamp-2 text-xs text-ink-muted" title={selectedProt.why_protected}>Keep as printed. {selectedProt.why_protected}</p>
+                  </>
+                ) : null}
             </motion.div>
           )}
         </AnimatePresence>
