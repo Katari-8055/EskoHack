@@ -20,6 +20,7 @@ interface AppState {
 
   loadConfig: () => Promise<void>;
   go: (step: Step, id?: string | null) => void;
+  goToItem: (step: Step, anchorId: string) => void;
   syncFromHash: () => void;
   fetchProject: (id?: string) => Promise<Project | null>;
   setProject: (p: Project) => void;
@@ -60,8 +61,21 @@ export const useApp = create<AppState>((set, get) => ({
     const pid = id === undefined ? get().projectId : id;
     const hash = step === "upload" || !pid ? "#/" : `#/p/${pid}/${step}`;
     if (window.location.hash !== hash) window.history.pushState(null, "", hash);
-    set({ step, projectId: pid ?? null });
+    // confirmations about the page you just left are noise on the next one; errors stay
+    set({ step, projectId: pid ?? null, toasts: get().toasts.filter((t) => t.kind === "error") });
     window.scrollTo({ top: 0 });
+  },
+
+  goToItem: (step, anchorId) => {
+    get().go(step);
+    // after the page transition, bring the question / conflict into view and flash it
+    setTimeout(() => {
+      const el = document.getElementById(anchorId)?.closest("article") ?? document.getElementById(anchorId);
+      if (!el) return;
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.classList.add("ring-4", "ring-amber/40");
+      setTimeout(() => el.classList.remove("ring-4", "ring-amber/40"), 1800);
+    }, 380);
   },
 
   syncFromHash: () => {
@@ -97,7 +111,7 @@ export const useApp = create<AppState>((set, get) => ({
   toast: (t) => {
     const id = toastId++;
     set({ toasts: [...get().toasts, { ...t, id }].slice(-3) });
-    setTimeout(() => get().dismiss(id), t.kind === "error" ? 7000 : 3800);
+    setTimeout(() => get().dismiss(id), t.kind === "error" ? 7000 : 2600);
   },
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
 

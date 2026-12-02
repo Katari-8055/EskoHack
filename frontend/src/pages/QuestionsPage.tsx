@@ -57,10 +57,10 @@ function ConflictCard({ c, project }: { c: Conflict; project: Project }) {
   }
 
   return (
-    <article className={`card p-5 ${c.resolution ? "" : "ring-1 ring-coral/30"}`} aria-labelledby={`${c.id}-t`}>
+    <article className={`card p-5 ${c.resolution ? "" : "ring-1 ring-amber/40"}`} aria-labelledby={`${c.id}-t`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`chip ${c.resolution ? "bg-ok-50 text-ok-700 border-ok/20" : "bg-coral-50 text-coral-600 border-coral/30"}`}>
-          {c.resolution ? <CheckCircle2 size={12} /> : <GitCompareArrows size={12} />} {c.id} · {c.resolution ? "Resolved" : "Conflict"}
+        <span className={`chip ${c.resolution ? "bg-ok-50 text-ok-700 border-ok/20" : "bg-amber-50 text-amber-700 border-amber/40"}`}>
+          {c.resolution ? <CheckCircle2 size={12} /> : <GitCompareArrows size={12} />} {c.id} · {c.resolution ? "Resolved" : "Conflict: choose one"}
         </span>
         <h3 id={`${c.id}-t`} className="font-semibold">{c.title}</h3>
         {c.related_row_ids.length > 0 && <span className="ml-auto text-xs text-ink-muted tnum">Affects {c.related_row_ids.join(", ")}</span>}
@@ -70,8 +70,8 @@ function ConflictCard({ c, project }: { c: Conflict; project: Project }) {
           <p className="label flex items-center gap-1.5"><Mail size={12} /> Email says</p>
           <p className="mt-1 text-sm break-words">{c.email_claim}</p>
         </div>
-        <div className="rounded-xl border border-coral/25 bg-coral-50/60 p-3">
-          <p className="label flex items-center gap-1.5 text-coral-600"><FileImage size={12} /> Artwork shows</p>
+        <div className="rounded-xl border border-amber/30 bg-amber-50/60 p-3">
+          <p className="label flex items-center gap-1.5 text-amber-700"><FileImage size={12} /> Artwork shows</p>
           <p className="mt-1 text-sm break-words">{c.artwork_finding}</p>
         </div>
       </div>
@@ -158,7 +158,7 @@ function QuestionCard({ q, project }: { q: Question; project: Project }) {
           {q.answer ? <CheckCircle2 size={12} /> : <MessageCircleQuestion size={12} />} {q.id}
         </span>
         {q.needs_human_review && (
-          <span className="chip bg-coral-50 text-coral-600 border-coral/30"><ShieldAlert size={11} /> Regulatory</span>
+          <span className="chip bg-amber-50 text-amber-700 border-amber/40"><ShieldAlert size={11} /> Needs sign-off</span>
         )}
         <span className="ml-auto text-xs text-ink-muted tnum">Rows {q.related_row_ids.join(", ")}</span>
       </div>
@@ -226,12 +226,12 @@ export default function QuestionsPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
       <PageHeader
-        eyebrow="Step 4 · Questions"
+        eyebrow="Step 3 of 5 · Answer questions"
         title="A few things only you can decide"
         sub="PackPilot never guesses product facts or silently picks between the email and the artwork. Your answers flow straight into the affected rows."
         right={
           <button className="btn-primary" onClick={() => go("review")}>
-            Review the brief <ArrowRight size={16} />
+            Next: Review &amp; approve <ArrowRight size={16} />
           </button>
         }
       />

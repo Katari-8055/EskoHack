@@ -64,6 +64,21 @@ Set `GEMINI_API_KEY` and `GEMINI_MODEL` (any vision-capable model) in `.env`. Th
 | 8 Questions | From checklist templates; deduplicated; each has a why and linked rows. Calculated values (oz, servings) are only offered as labelled choices. |
 | 9 Brief | Rows in a fixed column order, a "Do NOT change" list from detected roles, and the barcode as "leave empty, do not redraw". |
 
+### Reading the review (one colour language everywhere)
+Defined once in `frontend/src/lib/visual.ts` and mirrored in the PDF export (`backend/app/export.py`), so the artwork viewer, change cards, legend and brief always agree. Colour is never the only signal: each mark also has an icon and a label.
+
+| On the artwork | Meaning |
+|---|---|
+| Teal box | **Change**: replace the printed text |
+| Violet box | **Add**: new text or element |
+| Red box | **Remove**; red hatched = **Leave empty**, do not redraw (e.g. barcode) |
+| Slate box | **No change**: checked, stays as printed |
+| Grey dashed box | **Do not change**: not affected; keep exactly as printed |
+| Amber (dot, chip or dashed ring) | **Needs attention**: needs your answer, conflict, needs sign-off, or the location is approximate |
+
+Decisions: *To review* → *Approved* / *Approved with edits* / *Rejected* (*Needs verification* = to review, with something amber to check first).
+Workflow: **Upload → Understand changes → Answer questions → Review & approve → Revision brief**. Every page has a "Next:" banner naming the next action.
+
 ### Packaging PDFs (dielines, layers, effects)
 Real carton files (Esko, ArtiosCAD, Illustrator) contain much more than the printed copy. The reader handles this generically:
 - **Dieline layers are ignored.** Layers such as *Cut*, *Crease*, *Dimensions and text* or a `*.ARD` structural group are switched off before text is read, so "Orientation", "Copy free", "Front panel" labels and glue codes never become copy. If the file has no layers, a pattern filter removes the same annotations.

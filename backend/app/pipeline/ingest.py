@@ -82,10 +82,25 @@ def save_original(pid: str, ext: str, data: bytes) -> Path:
     return path
 
 
+def _hide_dieline_annotations(doc) -> None:
+    """For the on-screen preview only: show the printed artwork without the non-printing dieline layers
+    (labels such as 'Back panel / Orientation', dimensions, glue codes printed over the copy). In files like
+    Esko cartons those labels are tied to the whole structural group, so the group is hidden as a unit,
+    exactly as the text reader does. The original file is never modified; this is an in-memory view."""
+    from .artwork import _layers_to_hide
+
+    for c in _layers_to_hide(doc):
+        try:
+            doc.set_layer_ui_config(c["number"], action=2)
+        except Exception:
+            pass
+
+
 def render_pages(pid: str, original: Path) -> List[ArtworkPage]:
     pages: List[ArtworkPage] = []
     if original.suffix == ".pdf":
         with pymupdf.open(original) as doc:
+            _hide_dieline_annotations(doc)
             for i, page in enumerate(doc, start=1):
                 zoom = RENDER_DPI / 72
                 longest = max(page.rect.width, page.rect.height) * zoom

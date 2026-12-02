@@ -3,6 +3,7 @@ import { Check, CornerDownRight, Link2, Pencil, RotateCcw, X } from "lucide-reac
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { useApp } from "../store/useApp";
 import { BRIEF_COLUMNS, type BriefRow, type Project } from "../types";
+import { Pin } from "./ChangeCard";
 import { ConfidenceChip, LeaveEmptyChip, ReviewChip, Spinner, StatusChip, TypeChip } from "./ui";
 
 export type RowAction = (row: BriefRow, body: { status?: string; edited_values?: Record<string, string> }) => Promise<boolean>;
@@ -111,10 +112,7 @@ const Row = forwardRef<HTMLTableRowElement, RowProps>(function Row({ row, select
       transition={{ duration: 1.6 }}
     >
       <td className={`sticky left-0 z-10 w-10 px-2 py-3 ${selected ? "bg-teal-50" : "bg-white group-hover:bg-canvas"}`}>
-        <span className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold text-white tnum
-          ${row.action === "leave_empty" ? "bg-bad" : row.locations.some((l) => l.status !== "exact") ? "bg-amber" : "bg-teal"}`}>
-          {row.id.slice(1)}
-        </span>
+        <Pin row={row} size={24} />
       </td>
       <td className="min-w-[170px] px-2 py-3">
         {editing ? <Field label="Element" value={draft.element} onChange={(v) => setDraft({ ...draft, element: v })} rows={1} /> : (

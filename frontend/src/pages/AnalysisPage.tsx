@@ -57,7 +57,7 @@ export default function AnalysisPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <PageHeader
-        eyebrow="Live analysis"
+        eyebrow="Step 1 of 5 · Analysing your files"
         title={state === "FAILED" ? "Analysis stopped" : state === "ANALYZING" || state === "CREATED" ? "Reading the email and the artwork…" : "Analysis complete"}
         sub={project?.file_name ? `${project.file_name}${project.demo ? " · demo replay of a recorded run" : ""}` : undefined}
         right={

@@ -25,8 +25,8 @@ export default function ExportPage() {
         <div className="card">
           <EmptyState
             icon={<Lock size={22} />}
-            title="Export is locked"
-            body={`Finalize the brief first. ${project.readiness.blockers.join(" · ")}`}
+            title="The revision brief isn't generated yet"
+            body={`Review every change first, then click "Generate revision brief". Still open: ${project.readiness.blockers.join(" · ")}`}
             action={<button className="btn-primary" onClick={() => go("review")}><ArrowLeft size={16} /> Back to review</button>}
           />
         </div>
@@ -50,7 +50,7 @@ export default function ExportPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <PageHeader
-        eyebrow="Step 6 · Export"
+        eyebrow="Step 5 of 5 · Revision brief"
         title="Your brief is ready for the agency"
         sub={`Finalized ${project.finalized_at ? new Date(project.finalized_at).toLocaleString() : ""}. Draft brief: it still needs designer and regulatory review.`}
         right={<button className="btn-ghost" onClick={() => go("review")}><ArrowLeft size={16} /> Back to review</button>}

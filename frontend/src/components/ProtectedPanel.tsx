@@ -58,10 +58,10 @@ export default function ProtectedPanel({ project }: { project: Project }) {
   return (
     <section className="card overflow-hidden" aria-labelledby="dnc">
       <button className="flex w-full items-center gap-2 px-4 py-3 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <Lock size={16} className="text-ink-muted" />
-        <h2 id="dnc" className="font-semibold">Do NOT change</h2>
+        <Lock size={16} className="text-slate-500" />
+        <h2 id="dnc" className="whitespace-nowrap font-semibold">Do not change</h2>
         <span className="chip border-hair bg-canvas text-ink-soft tnum">{items.filter((i) => i.status === "active").length}</span>
-        <span className="ml-2 hidden text-xs text-ink-muted sm:inline">Click an item to highlight it on the artwork</span>
+        <span className="ml-2 hidden text-xs text-ink-muted sm:inline">Not affected: the designer keeps these exactly as printed (grey dashed on the artwork). Click one to see it.</span>
         <ChevronDown size={16} className={`ml-auto transition ${open ? "rotate-180" : ""}`} />
       </button>
       <AnimatePresence initial={false}>
@@ -70,7 +70,7 @@ export default function ProtectedPanel({ project }: { project: Project }) {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="grid gap-2 border-t border-hair p-3 sm:grid-cols-2 xl:grid-cols-3"
+            className="grid gap-2 border-t border-hair p-3 sm:grid-cols-2"
           >
             {items.map((it) => <Item key={it.id} it={it} project={project} />)}
           </motion.ul>

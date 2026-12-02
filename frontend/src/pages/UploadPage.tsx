@@ -1,10 +1,11 @@
 import { motion } from "framer-motion";
 import {
-  ArrowRight, Ban, CheckCircle2, FileSearch, FileText, GitCompareArrows, ListChecks, Mail, MapPin,
-  MessageCircleQuestion, PlayCircle, ShieldCheck, Sparkles, UploadCloud, Wand2, X,
+  ArrowRight, CheckCircle2, FileSearch, FileText, GitCompareArrows, ListChecks, Mail, MapPin,
+  MessageCircleQuestion, PlayCircle, ShieldCheck, Sparkles, UploadCloud, X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { LegendExplainer } from "../components/Legend";
 import { Spinner } from "../components/ui";
 import { useApp } from "../store/useApp";
 
@@ -17,81 +18,12 @@ const PROMISES = [
 ];
 
 const STEPS = [
-  { icon: <FileSearch size={18} />, title: "Read", body: "Splits the email and reads every word on the artwork." },
-  { icon: <GitCompareArrows size={18} />, title: "Cross-check", body: "Locates each change and scans for knock-on effects." },
-  { icon: <MessageCircleQuestion size={18} />, title: "Ask", body: "Raises conflicts and missing info, never silently decides." },
-  { icon: <ListChecks size={18} />, title: "Brief", body: "You accept, edit or reject each row, then export the PDF." },
-];
-
-/** Decorative preview of the output: a mini artwork with callouts plus brief rows. */
-function BriefPreview() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16, rotate: 1.5 }}
-      animate={{ opacity: 1, y: 0, rotate: 0 }}
-      transition={{ delay: 0.15, duration: 0.6, ease: "easeOut" }}
-      className="relative"
-      aria-hidden
-    >
-      <div className="absolute -inset-4 rounded-[28px] bg-gradient-to-br from-teal/20 via-transparent to-coral/20 blur-2xl" />
-      <div className="relative card overflow-hidden shadow-lift">
-        <div className="flex items-center gap-1.5 border-b border-hair bg-canvas/70 px-4 py-2.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-coral/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-amber/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-teal/70" />
-          <span className="ml-3 text-[11px] font-semibold text-ink-muted">Revision brief · Berry Crunch</span>
-        </div>
-        <div className="grid grid-cols-[150px_1fr] gap-4 p-4">
-          {/* mini artwork */}
-          <div className="relative h-[190px] rounded-xl border border-hair bg-[#FFF6E8] p-3">
-            <div className="mx-auto h-2.5 w-20 rounded bg-ink/80" />
-            <div className="mx-auto mt-1 h-1.5 w-10 rounded bg-ink/30" />
-            <div className="mx-auto mt-4 h-10 w-16 rounded-full bg-teal/70" />
-            <div className="mx-auto mt-3 h-2.5 w-16 rounded bg-coral/80" />
-            <motion.div
-              className="absolute left-4 right-4 top-[118px] h-4 rounded border-2 border-teal bg-teal/10"
-              animate={{ opacity: [1, 0.45, 1] }}
-              transition={{ repeat: Infinity, duration: 2.2 }}
-            />
-            <span className="absolute left-2 top-[110px] grid h-4 w-4 place-items-center rounded-full bg-teal text-[9px] font-bold text-white">4</span>
-            <div className="absolute bottom-3 left-3 h-4 w-10 rounded border-2 border-teal bg-teal/10" />
-            <span className="absolute bottom-6 left-1 grid h-4 w-4 place-items-center rounded-full bg-teal text-[9px] font-bold text-white">1</span>
-            <div className="absolute bottom-3 right-3 h-7 w-12 rounded border-2 border-bad bg-[repeating-linear-gradient(45deg,rgba(214,69,65,.45)_0_2px,transparent_2px_5px)]" />
-          </div>
-          {/* rows */}
-          <div className="space-y-2.5 text-[11.5px]">
-            {[
-              { n: 1, c: "bg-teal", t: "Replace '480g' with '600g'", s: "Front panel, bottom-left · 2 locations", chip: null },
-              { n: 6, c: "bg-amber", t: "16.9oz → TBC: awaiting Q1", s: "Follow-on the email didn't mention", chip: "follow" },
-              { n: 4, c: "bg-teal", t: "Tagline wording differs from email", s: "'&' vs 'and', missing '!'", chip: "conflict" },
-              { n: 5, c: "bg-bad", t: "Barcode: leave empty, do not redraw", s: "Back panel, bottom-right", chip: "empty" },
-            ].map((r, i) => (
-              <motion.div
-                key={r.n}
-                initial={{ opacity: 0, x: 12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.35 + i * 0.12 }}
-                className="flex items-start gap-2 rounded-lg border border-hair bg-white p-2"
-              >
-                <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white ${r.c}`}>{r.n}</span>
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-ink">{r.t}</p>
-                  <p className="truncate text-ink-muted">{r.s}</p>
-                </div>
-                {r.chip === "follow" && <span className="chip ml-auto bg-amber-50 text-amber-700 border-amber/30"><Sparkles size={10} /></span>}
-                {r.chip === "conflict" && <span className="chip ml-auto bg-coral-50 text-coral-600 border-coral/30"><GitCompareArrows size={10} /></span>}
-                {r.chip === "empty" && <span className="chip ml-auto bg-bad-50 text-bad-700 border-bad/20"><Ban size={10} /></span>}
-              </motion.div>
-            ))}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 border-t border-hair bg-canvas/70 px-4 py-2.5 text-[11px] text-ink-muted">
-          <CheckCircle2 size={13} className="text-ok" /> 11 rows · 3 conflicts resolved · ready to export
-        </div>
-      </div>
-    </motion.div>
-  );
-}
+  { icon: <UploadCloud size={18} />, title: "Upload", body: "The current artwork and the product-team email." },
+  { icon: <FileSearch size={18} />, title: "Understand changes", body: "What the email asks for, and what else it affects." },
+  { icon: <MessageCircleQuestion size={18} />, title: "Answer questions", body: "Fill in missing facts and settle conflicts." },
+  { icon: <GitCompareArrows size={18} />, title: "Review & approve", body: "Check each change on the artwork; approve, edit or reject." },
+  { icon: <ListChecks size={18} />, title: "Revision brief", body: "Download the PDF for your design agency." },
+]
 
 export default function UploadPage() {
   const { config, go, toast, setProject } = useApp();
@@ -161,52 +93,36 @@ export default function UploadPage() {
 
   return (
     <div className="relative">
-      <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[620px]" aria-hidden />
-      <div className="grid-dots pointer-events-none absolute inset-x-0 top-0 h-[620px] [mask-image:linear-gradient(to_bottom,black,transparent)]" aria-hidden />
 
       <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-10 sm:pt-16">
-        {/* hero */}
-        <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr]">
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-            <p className="chip mb-5 border-teal/20 bg-white/80 py-1 text-teal-700 shadow-soft backdrop-blur">
-              <Wand2 size={12} /> Packaging revision briefs, without guesswork
-            </p>
-            <h1 className="text-[42px] font-semibold leading-[1.02] sm:text-[56px]">
-              From a product email to a <span className="text-gradient">designer-ready</span> brief.
-            </h1>
-            <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-ink-muted">
-              Drop in the current artwork and paste the email. PackPilot tells your agency exactly what to change, where it is on the
-              pack, and what to leave alone.
-            </p>
-            <ul className="mt-7 space-y-3">
-              {PROMISES.map((p, i) => (
-                <motion.li
-                  key={p.title}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.1 + i * 0.08 }}
-                  className="flex items-start gap-3"
-                >
-                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white text-teal shadow-soft ring-1 ring-hair">{p.icon}</span>
-                  <span>
-                    <span className="block text-sm font-semibold">{p.title}</span>
-                    <span className="block text-sm text-ink-muted">{p.body}</span>
-                  </span>
-                </motion.li>
-              ))}
-            </ul>
-          </motion.div>
-          <div className="hidden lg:block">
-            <BriefPreview />
-          </div>
-        </div>
+        {/* hero: what this is, in one line, then straight to the action */}
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="max-w-3xl">
+          <h1 className="text-[36px] font-semibold leading-[1.05] sm:text-[46px]">
+            From a product email to a <span className="text-teal">designer-ready</span> brief.
+          </h1>
+          <p className="mt-3 max-w-2xl text-[15.5px] leading-relaxed text-ink-muted">
+            Add the current artwork and paste the email. PackPilot shows exactly what to change, where it is on the pack, and what to
+            leave alone, then turns it into a brief for your design agency.
+          </p>
+        </motion.div>
+        <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+          {PROMISES.map((p) => (
+            <li key={p.title} className="flex items-start gap-2.5">
+              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-teal ring-1 ring-hair">{p.icon}</span>
+              <span>
+                <span className="block text-sm font-semibold">{p.title}</span>
+                <span className="block text-[13px] text-ink-muted">{p.body}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
 
         {/* composer */}
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="card mt-12 overflow-hidden shadow-lift"
+          className="card mt-6 overflow-hidden shadow-lift"
           aria-label="Start a brief"
         >
           <div className="grid lg:grid-cols-2">
@@ -233,7 +149,7 @@ export default function UploadPage() {
                   setDrag(false);
                   pick(e.dataTransfer.files?.[0]);
                 }}
-                className={`group relative flex min-h-[240px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed transition
+                className={`group relative flex min-h-[200px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed transition
                   ${drag ? "scale-[1.01] border-teal bg-teal-50" : errors.file ? "border-bad/50 bg-bad-50/40" : "border-hair bg-canvas hover:border-teal/60 hover:bg-teal-50/40"}`}
               >
                 <input
@@ -312,7 +228,7 @@ export default function UploadPage() {
                   if (e.target.value.trim()) setErrors((x) => ({ ...x, email: undefined }));
                 }}
                 placeholder={"Paste the email exactly as you received it.\n\ne.g. “Hi team, we are moving Berry Crunch from 480 g to 600 g…”"}
-                className={`input min-h-[240px] flex-1 resize-y bg-canvas/50 leading-relaxed ${errors.email ? "border-bad/50" : ""}`}
+                className={`input min-h-[200px] flex-1 resize-y bg-canvas/50 leading-relaxed ${errors.email ? "border-bad/50" : ""}`}
                 aria-invalid={!!errors.email}
               />
               <div className="mt-1.5 flex justify-between text-[11px] text-ink-muted">
@@ -346,10 +262,17 @@ export default function UploadPage() {
           )}
         </motion.section>
 
+        {/* how to read the results: the real colour system, explained once */}
+        <section className="card mt-10 p-5" aria-labelledby="legend-h">
+          <h2 id="legend-h" className="font-semibold">How to read the results</h2>
+          <p className="mb-4 mt-0.5 text-sm text-ink-muted">Every change is boxed on your artwork and listed in the same colour. The same colours are used in the PDF brief.</p>
+          <LegendExplainer />
+        </section>
+
         {/* how it works */}
         <section className="mt-14" aria-labelledby="how">
-          <h2 id="how" className="label mb-4 text-center">How it works</h2>
-          <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <h2 id="how" className="label mb-4">How it works · 5 steps</h2>
+          <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {STEPS.map((s, i) => (
               <motion.li
                 key={s.title}

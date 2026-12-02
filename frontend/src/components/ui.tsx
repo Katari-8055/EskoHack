@@ -18,10 +18,10 @@ export function ConfidenceChip({ c }: { c: Confidence }) {
 
 export function StatusChip({ s }: { s: RowStatus }) {
   const m = {
-    pending: { cls: "bg-canvas text-ink-soft border-hair", icon: <CircleDashed size={12} />, text: "Pending" },
-    accepted: { cls: "bg-ok-50 text-ok-700 border-ok/20", icon: <CheckCircle2 size={12} />, text: "Accepted" },
-    edited: { cls: "bg-teal-50 text-teal-700 border-teal/20", icon: <Pencil size={12} />, text: "Edited" },
-    rejected: { cls: "bg-bad-50 text-bad-700 border-bad/20", icon: <XCircle size={12} />, text: "Rejected" },
+    pending: { cls: "bg-canvas text-ink-soft border-hair", icon: <CircleDashed size={12} />, text: "To review" },
+    accepted: { cls: "bg-ok-50 text-ok-700 border-ok/20", icon: <CheckCircle2 size={12} />, text: "Approved" },
+    edited: { cls: "bg-ok-50 text-ok-700 border-ok/20", icon: <Pencil size={12} />, text: "Approved with edits" },
+    rejected: { cls: "bg-slate-100 text-slate-600 border-slate-300", icon: <XCircle size={12} />, text: "Rejected" },
   }[s];
   return (
     <span className={`chip ${m.cls}`}>
@@ -35,18 +35,18 @@ export function TypeChip({ t }: { t: "direct" | "follow_on" }) {
   return t === "direct" ? (
     <span className="chip bg-ink/5 text-ink border-ink/10">Direct</span>
   ) : (
-    <span className="chip bg-amber-50 text-amber-700 border-amber/30">
+    <span className="chip bg-canvas text-ink-soft border-hair" title="Not in the email: follows from a requested change">
       <Sparkles size={11} />
-      Follow-on
+      Found by PackPilot
     </span>
   );
 }
 
 export function ReviewChip() {
   return (
-    <span className="chip bg-coral-50 text-coral-600 border-coral/30" title="Legal / regulatory content. A human must review it.">
+    <span className="chip bg-amber-50 text-amber-700 border-amber/40" title="Legal or regulatory content (nutrition, claims, allergens). A specialist must approve it.">
       <ShieldAlert size={11} />
-      Needs review
+      Needs sign-off
     </span>
   );
 }

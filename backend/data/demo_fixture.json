@@ -1,7 +1,7 @@
 {
- "id": "13fc826d-4a07-48b5-803e-5da588eb6a88",
- "created_at": "2026-12-02T17:22:02+00:00",
- "updated_at": "2026-12-02T17:22:08+00:00",
+ "id": "292ab443-4251-4122-b8d1-caf902619522",
+ "created_at": "2026-12-02T18:04:55+00:00",
+ "updated_at": "2026-12-02T18:05:01+00:00",
  "state": "NEEDS_INPUT",
  "demo": false,
  "product_name": "Granola Berry Crunch",
@@ -6094,17 +6094,17 @@
  ],
  "event_log": [
   {
-   "ts": "2026-12-02T17:22:03+00:00",
+   "ts": "2026-12-02T18:04:55+00:00",
    "kind": "pipeline",
    "message": "Analysis started without Gemini (GEMINI_API_KEY is not set)"
   },
   {
-   "ts": "2026-12-02T17:22:08+00:00",
+   "ts": "2026-12-02T18:05:01+00:00",
    "kind": "pipeline",
-   "message": "Analysis finished in 5.7s; state NEEDS_INPUT"
+   "message": "Analysis finished in 5.9s; state NEEDS_INPUT"
   },
   {
-   "ts": "2026-12-02T17:22:08+00:00",
+   "ts": "2026-12-02T18:05:01+00:00",
    "kind": "fixture",
    "message": "Recorded from a real run on DancingFish_Granola_Berry_US_Carton.pdf (Gemini off)"
   }
