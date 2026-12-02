@@ -13,9 +13,10 @@ from typing import List, Optional
 from pydantic import BaseModel
 
 from .. import llm
-from ..models import BriefRow, ExtractedChange, ImpactCheck
+from ..models import BriefRow, ExtractedChange, ImpactCheck, Location
+from .artwork import union
 from .context import Ctx, fmt, snippet
-from .locate import (Match, category_for, confidence_for, element_location, find_all, match_to_location,
+from .locate import (Match, category_for, confidence_for, describe, element_location, find_all, match_to_location,
                      unconfirmed_location)
 
 
@@ -104,10 +105,22 @@ def _nutrition_row(ctx: Ctx, ch: ExtractedChange, why: str) -> Optional[str]:
         n = next(n for n in ctx.needs if n.kind == "nutrition")
         n.vars["why"] = n.vars["why"] + "; " + why.rstrip(".").lower()
         return existing.id
-    locs = [element_location(e, ctx.elements, ctx.multipage) for e in nut]
-    for l in locs:
-        l.matched_text = None
-    body = max(nut, key=lambda e: len(e.text))
+    # one location per panel (e.g. the Nutrition Facts box and the reference-intake badges), all boxes kept
+    groups: dict = {}
+    for e in nut:
+        groups.setdefault((e.bbox.page, e.panel), []).append(e)
+    locs = []
+    for (_, panel), els in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        u = union([e.bbox for e in els])
+        kind = "nutrition table" if any(len(e.text) > 40 for e in els) else "nutrition badges"
+        head = describe(u, ctx.elements, els[0], None, ctx.multipage)
+        locs.append(Location(bboxes=[e.bbox for e in els], label=f"{head} ({kind}, {len(els)} blocks)",
+                             status="approximate" if any(e.method == "vision" for e in els) else "exact",
+                             matched_text=None, match_method="role", element_id=els[0].id,
+                             element_ids=[e.id for e in els]))
+    from .artwork import NUTRITION_TERMS
+    # the most "table-like" block (most nutrient terms), not a footnote
+    body = max(nut, key=lambda e: (len({m.group(0).lower() for m in NUTRITION_TERMS.finditer(e.text)}), len(e.text)))
     r = ctx.add_row(
         element="Nutrition table values", action="update", instruction="",
         current_value=snippet(body.text, 0, min(len(body.text), 90), 0), new_value="TBC", new_value_status="tbc",
@@ -206,9 +219,21 @@ def run_check(ctx: Ctx, ch: ExtractedChange, cat: dict, check: dict) -> ImpactCh
             res.result = "found"
             res.evidence = "; ".join(dict.fromkeys(f"'{m.element.text}'" for m in ms))
             if old_animal and not new_animal:
+                vegan_claims = [m for m in ms if re.search(r"\bvegans?\b", m.element.text, re.I)]
+                if vegan_claims and drow:
+                    # the pack already claims vegan while listing an animal-derived ingredient
+                    note = (f" Note: the artwork already claims '{vegan_claims[0].element.text.strip()}' while listing "
+                            f"{ch.old_value}. Replacing {ch.old_value} with {ch.new_value} removes that inconsistency; "
+                            "regulatory must confirm the vegan claim and logo.")
+                    if note not in drow.reason:
+                        drow.reason += note
+                    drow.needs_human_review = True
+                    res.detail = ("Existing vegan claim conflicts with the old recipe (contains "
+                                  f"{ch.old_value}); the change makes it accurate. Flagged for regulatory review on {drow.id}.")
+                    res.row_ids.append(drow.id)
                 for m in ms:
-                    if any(re.search(r"\bvegan\b", x.element.text, re.I) for x in [m]):
-                        continue  # already vegan: claim remains true
+                    if re.search(r"\bvegans?\b", m.element.text, re.I):
+                        continue  # vegan claim stays true (and is now accurate)
                     r = _follow_row(ctx, ch, {"element": "Diet claim", "action": "update", "review": True,
                                               "reason": "'{match}' was written for a recipe containing {old_term}; with {new_term} the claim may change."},
                                     m, vars, m.element.text)
@@ -287,7 +312,7 @@ def run_check(ctx: Ctx, ch: ExtractedChange, cat: dict, check: dict) -> ImpactCh
             old_txt = drow.locations[0].matched_text or ch.old_value or ""
             ratio = len(ch.new_value) / max(len(old_txt), 1)
             el = next((e for e in ctx.elements if e.id == drow.locations[0].element_id), None)
-            size = f" at {el.font_size:g} pt" if el and el.font_size else ""
+            size = f" at {el.font_size:.1f} pt" if el and el.font_size else ""
             if ratio <= 1.05:
                 fit = f"New copy is {len(ch.new_value)} characters vs {len(old_txt)}; it should fit the same space{size}."
             elif ratio <= 1.25:

@@ -81,6 +81,8 @@ class Ctx:
         """True if a span is already covered by a row location (avoid duplicate rows)."""
         for r in self.rows:
             for loc in r.locations:
+                if element_id in loc.element_ids:
+                    return True
                 if loc.element_id != element_id:
                     continue
                 if not loc.matched_text:

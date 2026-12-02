@@ -69,7 +69,8 @@ export default function ArtworkViewer({ project }: { project: Project }) {
       r.locations.forEach((l, li) =>
         l.bboxes.forEach((b, bi) =>
           out.push({
-            key: `${r.id}-${li}-${bi}`, rowId: r.id, num: r.id.replace("R", ""), b,
+            // one numbered badge per location; the location's other boxes are outlined only
+            key: `${r.id}-${li}-${bi}`, rowId: r.id, num: bi === 0 ? r.id.replace("R", "") : undefined, b,
             kind: r.action === "leave_empty" ? "empty" : l.status === "exact" ? "change" : "approx",
             label: `${r.id} ${r.element}: ${l.label}`,
           }),

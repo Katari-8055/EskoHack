@@ -12,6 +12,7 @@
   "dependencies": {
     "framer-motion": "11.11.17",
     "lucide-react": "0.460.0",
+    "packpilot-ai": "file:..",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "zustand": "4.5.5"

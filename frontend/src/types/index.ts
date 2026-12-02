@@ -6,7 +6,7 @@ export interface EmailSentence { id: string; text: string }
 export type Role =
   | "brand" | "flavour" | "tagline" | "weight" | "ingredients" | "nutrition" | "allergen" | "barcode"
   | "claims" | "manufacturer" | "best_before" | "recycling" | "illustration" | "other";
-export type Panel = "front" | "back" | "side" | "unknown";
+export type Panel = "front" | "back" | "left" | "right" | "top" | "bottom" | "side" | "unknown";
 
 export interface ArtworkElement {
   id: string; text: string; bbox: BBox; method: "native" | "ocr" | "vision" | "raster";

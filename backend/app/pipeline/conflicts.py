@@ -64,11 +64,14 @@ def run_conflicts(ctx: Ctx) -> str:
                  ], [row.id], sids)
 
         elif f.kind == "exclusive_extra":
-            others = ", ".join(f"'{o}'" for o in d["others"])
+            others = ", ".join(f"'{o}'" for o in d["others"]) or "the other items"
             claim = f"{ch.new_value} only" if d["exclusive"] else f"{ch.new_value}"
-            _add(ctx, f.kind, f"Email says '{claim}' but the artwork lists {len(d['items'])}",
+            comps = d.get("components") or d["items"]
+            blend = len(d["items"]) == 1 and len(comps) > 1
+            listed = (f"a blend: '{d['items'][0]}'" if blend else ", ".join(f"'{i}'" for i in d["items"]))
+            _add(ctx, f.kind, f"Email says '{claim}', but the artwork lists {('a blend of ' + ' + '.join(comps)) if blend else ', '.join(comps)}",
                  f"\"{claim}\" ({', '.join(sids)})",
-                 "Printed: " + ", ".join(f"'{i}'" for i in d["items"]) + f" ({row.locations[0].label})",
+                 f"Printed: {listed} ({row.locations[0].label}). Not '{ch.new_value}' alone: also {others}.",
                  [
                      ConflictOption(id="o1", label=f"Use '{d['new']}' only: remove {others}",
                                     resolves_to=f"Replace '{d['current']}' with '{d['new']}'",

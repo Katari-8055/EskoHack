@@ -37,7 +37,7 @@ Role = Literal[
     "brand", "flavour", "tagline", "weight", "ingredients", "nutrition", "allergen",
     "barcode", "claims", "manufacturer", "best_before", "recycling", "illustration", "other",
 ]
-Panel = Literal["front", "back", "side", "unknown"]
+Panel = Literal["front", "back", "left", "right", "top", "bottom", "side", "unknown"]
 
 
 class ArtworkElement(BaseModel):
@@ -90,6 +90,7 @@ class Location(BaseModel):
     matched_text: Optional[str] = None
     match_method: Optional[Literal["exact", "normalized", "fuzzy", "vision", "raster", "role"]] = None
     element_id: Optional[str] = None
+    element_ids: List[str] = Field(default_factory=list)  # all artwork blocks this location covers
 
 
 class BriefRow(BaseModel):

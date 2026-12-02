@@ -80,6 +80,8 @@
       "label": "Oil change",
       "item_pattern": "\\b((?:[A-Za-z]+[- ])?[A-Za-z]+\\s+oils?)\\b",
       "item_stopwords": ["in", "with", "of", "and", "or", "no", "the", "added", "contains", "may", "palm-free"],
+      "item_sources": ["rapeseed", "canola", "sunflower", "olive", "palm", "coconut", "soybean", "soya", "soy", "corn", "maize",
+                       "peanut", "groundnut", "safflower", "cottonseed", "rice bran", "sesame", "avocado", "linseed", "flaxseed", "hemp"],
       "checks": [
         {"id": "oils_listed", "label": "Oils named on the artwork (\"X only\" check)", "kind": "items"},
         {

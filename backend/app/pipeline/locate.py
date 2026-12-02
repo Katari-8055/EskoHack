@@ -315,8 +315,25 @@ def _items(ctx: Ctx, cat: dict) -> List[Match]:
                 s += len(words[0]) + 1
                 words = words[1:]
             if len(words) >= 2:
+                # a blend names its sources in brackets: "Vegetable Oil (Rapeseed and Sunflower ...)"
+                par = re.match(r"\s*\([^)]{0,160}\)", e.text[t:])
+                if par:
+                    t += par.end()
                 out.append(Match(e, s, t, "exact", 100.0))
     return out
+
+
+def item_components(text: str, cat: dict) -> List[str]:
+    """Named sources in an item: 'Vegetable Oil (Rapeseed and Sunflower ...)' -> ['Rapeseed', 'Sunflower']."""
+    inner = re.search(r"\(([^)]*)\)", text)
+    if not inner:
+        return [text.strip()]
+    found = []
+    for src in cat.get("item_sources", []):
+        m = re.search(rf"\b{re.escape(src)}\b", inner.group(1), re.I)
+        if m:
+            found.append((m.start(), inner.group(1)[m.start():m.end()]))
+    return [w for _, w in sorted(found)] or [text.strip()]
 
 
 def category_for(ctx: Ctx, key: str) -> Optional[dict]:
@@ -433,7 +450,7 @@ def _leave_empty_row(ctx: Ctx, ch, pid: str, common: dict, reason: str) -> None:
     if key == "barcode" and digits:
         current = f"Barcode with digits '{digits}'"
     elif locs[0].status != "unconfirmed":
-        current = f"Existing {key}"
+        current = "Existing barcode (bars and digits)" if key == "barcode" else f"Existing {key}"
     else:
         current = f"Not found: {key}"
     ctx.direct_row_for[ch.id] = ctx.add_row(
@@ -449,7 +466,6 @@ def _leave_empty_row(ctx: Ctx, ch, pid: str, common: dict, reason: str) -> None:
 def _item_class_row(ctx: Ctx, ch, cat: dict, pid: str, common: dict, reason: str) -> str:
     """New value given but not the old one (e.g. 'the oil is now sunflower oil only')."""
     items = _items(ctx, cat)
-    new_n = normalize(ch.new_value or "")
     if not items:
         guess = vision_guess(pid, ctx, f"{ch.element_key} in the ingredients list")
         row = ctx.add_row(element=element_name(ch), action="add", instruction=instruction("add", None, ch.new_value),
@@ -468,9 +484,12 @@ def _item_class_row(ctx: Ctx, ch, cat: dict, pid: str, common: dict, reason: str
         spans.append(Match(ms[0].element, ms[0].start, ms[-1].end, "exact", 100.0))
     locs = [match_to_location(s, ctx.elements, ctx.multipage) for s in spans]
     item_texts = list(dict.fromkeys(m.text for m in items))
-    others = [t for t in item_texts if normalize(t) != new_n]
+    # compare by source ('sunflower'), so a blend that includes it still shows its other sources
+    new_src = normalize(re.sub(r"\boils?\b", "", ch.new_value or "", flags=re.I))
+    components = list(dict.fromkeys(c for t in item_texts for c in item_components(t, cat)))
+    others = [c for c in components if not (new_src and new_src in normalize(c))]
     current = " / ".join(dict.fromkeys(s.text for s in spans))
-    new_value = match_case(items[0].text, ch.new_value or "")
+    new_value = match_case(re.sub(r"\s*\(.*", "", items[0].text), ch.new_value or "")
     ev = " | ".join(snippet(s.element.text, s.start, s.end) for s in spans)
     if not others:
         row = ctx.add_row(element=element_name(ch), action="review",
@@ -481,8 +500,8 @@ def _item_class_row(ctx: Ctx, ch, cat: dict, pid: str, common: dict, reason: str
         row = ctx.add_row(element=element_name(ch), action="replace", instruction=instruction("replace", current, new_value),
                           current_value=current, new_value=new_value, new_value_status="final", locations=locs,
                           reason=reason, evidence=ev, confidence=confidence_for(locs), **common)
-        if len(item_texts) > 1 or ch.exclusive:
+        if len(components) > 1 or len(item_texts) > 1 or ch.exclusive:
             ctx.find("exclusive_extra", ch.id, row.id, items=item_texts, others=others, new=new_value,
-                     exclusive=ch.exclusive, current=current)
+                     exclusive=ch.exclusive, current=current, components=components)
     ctx.direct_row_for[ch.id] = row.id
     return f"{ch.element_key}: found {', '.join(item_texts)}"

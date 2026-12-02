@@ -65,7 +65,7 @@ def run_pipeline(pid: str) -> None:
         _stage(p, "split", s_split)
 
         def s_artwork():
-            res = artwork.read_artwork(pid, original, p.artwork_pages, use_vision=llm.available())
+            res = artwork.read_artwork(pid, original, p.artwork_pages, use_vision=llm.available(), email_text=p.email_text)
             p.elements = res.elements
             p.warnings.extend(res.warnings)
             if not any(e.text and not e.text.startswith("[") for e in p.elements):

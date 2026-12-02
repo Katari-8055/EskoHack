@@ -33,8 +33,20 @@ PROTECT_WHY = {
 }
 
 
+ROLE_PRIORITY = ["brand", "flavour", "claims", "allergen", "manufacturer", "best_before", "recycling", "nutrition",
+                 "ingredients", "illustration", "weight", "tagline", "other"]
+
+
 def _loc_element_ids(rows: List[BriefRow]) -> set:
-    return {l.element_id for r in rows if r.status != "rejected" for l in r.locations if l.element_id}
+    ids = set()
+    for r in rows:
+        if r.status == "rejected":
+            continue
+        for l in r.locations:
+            if l.element_id:
+                ids.add(l.element_id)
+            ids.update(l.element_ids)
+    return ids
 
 
 def build_protected(project: Project) -> List[ProtectedItem]:
@@ -54,21 +66,37 @@ def build_protected(project: Project) -> List[ProtectedItem]:
                 kind="leave_empty")
 
     partial: dict = {}  # role -> (locations, row ids) for elements only partly changed
+    grouped: dict = {}  # same copy printed several times -> one item with several locations
+    order: List[tuple] = []
     for e in els:
         if e.role == "barcode" or (e.text.startswith("[barcode")):
             continue
         if e.id in touched:
             if e.role in ("ingredients", "nutrition", "allergen") or len(e.text) > 60:
-                rids = [r.id for r in project.rows if r.status != "rejected" and any(l.element_id == e.id for l in r.locations)]
+                rids = [r.id for r in project.rows if r.status != "rejected"
+                        and any(l.element_id == e.id or e.id in l.element_ids for l in r.locations)]
                 locs, ids = partial.setdefault(e.role, ([], []))
                 locs.append(element_location(e, els, multipage))
                 ids.extend(x for x in rids if x not in ids)
             continue
+        if not e.text.startswith("[") and sum(c.isalnum() for c in e.text) < 2:
+            continue  # stray glyphs are not meaningful "copy"
+        txt = e.text if not e.text.startswith("[") else ""
+        # same printed words = one item, whatever role each copy was given
+        key = ("text", " ".join(txt.lower().split())) if txt else ("img", e.text.lower())
+        if key not in grouped:
+            grouped[key] = ([], [])
+            order.append(key)
+        grouped[key][0].append(e)
+        grouped[key][1].append(element_location(e, els, multipage))
+    for key in order:
+        members, locs = grouped[key]
+        e = min(members, key=lambda m: ROLE_PRIORITY.index(m.role) if m.role in ROLE_PRIORITY else len(ROLE_PRIORITY))
         name, why = PROTECT_WHY.get(e.role, PROTECT_WHY["other"])
         txt = e.text if not e.text.startswith("[") else ""
         short = (txt[:50] + "…") if len(txt) > 50 else txt
         label = f"{name}: '{short}'" if short else (name if e.text == "[illustration]" else f"{name}: {e.text.strip('[]').replace('illustration: ', '')}")
-        add(label, [element_location(e, els, multipage)], why)
+        add(label + (f" (x{len(locs)})" if len(locs) > 1 else ""), locs, why)
 
     for role, (locs, rids) in partial.items():
         label = PROTECT_WHY.get(role, PROTECT_WHY["other"])[0]
@@ -114,9 +142,17 @@ def build(ctx: Ctx) -> str:
     p.conflicts = ctx.conflicts
     p.impact_checks = ctx.checks
     p.protected_items = build_protected(p)
-    flav = next((e.text for e in p.elements if e.role == "flavour"), "")
-    brand = next((e.text for e in p.elements if e.role == "brand"), "")
-    p.product_name = " ".join(x for x in (brand.title() if brand.isupper() else brand, flav) if x) or p.file_name
+    def nice(t: str) -> str:
+        t = " ".join(t.split())
+        return t.title() if t.isupper() else t
+
+    from .locate import normalize
+    email_n = normalize(p.email_text)
+    flavours = [e.text for e in p.elements if e.role == "flavour" and not e.text.startswith("[")]
+    flav = next((f for f in flavours if normalize(f) and normalize(f) in email_n), flavours[0] if flavours else "")
+    brand = next((e.text for e in p.elements if e.role == "brand" and 1 <= len(e.text.split()) <= 3
+                  and sum(c.isalpha() for c in e.text) >= 3 and normalize(e.text) != normalize(flav)), "")
+    p.product_name = " ".join(nice(x) for x in (brand, flav) if x) or p.file_name
     review = sum(1 for r in p.rows if r.needs_human_review)
     return (f"{len(p.rows)} rows ({len(direct)} direct, {len(follow)} follow-on, {review} need regulatory review); "
             f"{len(p.protected_items)} protected items")
@@ -338,10 +374,12 @@ def _refresh_protected(p: Project) -> List[ProtectedItem]:
     fresh = build_protected(p)
     used = {i.id for i in p.protected_items}
     next_n = max([int(x[1:]) for x in used if x[1:].isdigit()] + [0]) + 1
+    taken: set = set()
     for i in fresh:
-        if key(i) in old:
-            o = old[key(i)]
+        o = old.get(key(i))
+        if o is not None and o.id not in taken:
             i.id, i.why_protected, i.status = o.id, o.why_protected, o.status
+            taken.add(o.id)
         else:
             i.id = f"P{next_n}"
             next_n += 1

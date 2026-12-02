@@ -56,13 +56,21 @@ Set `GEMINI_API_KEY` and `GEMINI_MODEL` (any vision-capable model) in `.env`. Th
 |---|---|
 | 1 Ingest | Validates type by extension **and** magic bytes, 20 MB, 10 PDF pages. Stores the original read-only and renders pages at 200 DPI. |
 | 2 Split email | Deterministic splitter that keeps straight and curly quotes intact and skips abbreviations and decimals. Produces S1..Sn. |
-| 3 Read artwork | Native PDF words with boxes (PyMuPDF), then OCR if a page is sparse, then Gemini vision for roles, panels and gaps. Vision boxes are snapped onto real text boxes. Barcode bars are found in the raster from the digits. Panels are inferred from content. |
+| 3 Read artwork | Native PDF words with boxes (PyMuPDF), then OCR if a page is sparse, then Gemini vision for roles, panels and gaps. Vision boxes are snapped onto real text boxes. See **Packaging PDFs** below. |
 | 4 Extract changes | Gemini with a schema (each change cites sentence ids), validated so quoted values must appear verbatim. Rule-based fallback otherwise. |
 | 5 Locate | Exact, then normalised (case/punctuation/whitespace, `&` = `and`), then rapidfuzz alignment ≥85. Finds **all** occurrences. Vision fallback is *approximate*, otherwise *unconfirmed*. |
 | 6 Impacts | `backend/data/impact_checklist.json` drives generic checks (weight, sweetener, oil, tagline, barcode). Each check records found / not found / not checked. Rows are created only for text actually found. Optional Gemini review; its suggestions must match artwork text verbatim. |
 | 7 Conflicts | Rules: quote differs from print, "X only" vs extra items, the same fact printed inconsistently, old value not found. Optional AI pass after. Each conflict has options plus "Something else". |
 | 8 Questions | From checklist templates; deduplicated; each has a why and linked rows. Calculated values (oz, servings) are only offered as labelled choices. |
 | 9 Brief | Rows in a fixed column order, a "Do NOT change" list from detected roles, and the barcode as "leave empty, do not redraw". |
+
+### Packaging PDFs (dielines, layers, effects)
+Real carton files (Esko, ArtiosCAD, Illustrator) contain much more than the printed copy. The reader handles this generically:
+- **Dieline layers are ignored.** Layers such as *Cut*, *Crease*, *Dimensions and text* or a `*.ARD` structural group are switched off before text is read, so "Orientation", "Copy free", "Front panel" labels and glue codes never become copy. If the file has no layers, a pattern filter removes the same annotations.
+- **Panels come from the dieline.** Vertical crease and cut lines give each panel's exact edges, and the dieline's own "Front/Back/Left/Right panel" labels name them. These override vision; content-based guessing is the last fallback.
+- **Hidden text is skipped.** Text covered by a later opaque shape (e.g. an old EU nutrition table under a new US Nutrition Facts box) isn't visible, so it isn't read.
+- **Effects are cleaned up.** Letters stacked several times for outlines or shadows are merged. Curved headlines set one letter at a time are rebuilt into words. Letter-spaced type ("H I G H - G R A I N") is read as words.
+- **Barcode:** taken from a barcode layer (`UPC A`, `EAN`…) when there is one, then from bars above the digits, then from a stripe-pattern search of the image.
 
 Answers and resolutions recompute only the affected rows. A row that was accepted goes back to *pending* if its value changes. A user edit always wins over a later answer.
 
@@ -74,8 +82,8 @@ Answers and resolutions recompute only the affected rows. A row that was accepte
 
 ## Assumptions
 
-1. **The real Berry Crunch artwork was not available at build time.** Development, tests and the bundled demo fixture use a **synthetic** two-panel pack (`backend/tests/fixtures/synthetic_pack.pdf`, made by `backend/scripts/make_test_artwork.py`). It deliberately contains the traps: the tagline is worded "and" vs "&" with no "!", two oils are listed, the weight is printed "480g" and "480 g", and it has an oz equivalent, servings, a nutrition table, honey with a %, honey in a descriptor, a vegetarian claim and a barcode. No application code refers to its contents; the tests assert behaviour, not constants. Run `npm run fixture` once your artwork is in `samples/`.
-2. The bundled demo fixture comes from a real **rule-based** run. Gemini has since been tested live on the test pack: extraction gave the same five changes with correct sentence citations, and vision snapped 21–23 regions onto real text and described the illustration. A Gemini-powered fixture wasn't recorded because the key hit its quota; re-run `npm run fixture` later.
+1. Two artworks are used in tests: the real carton (`samples/DancingFish_Granola_Berry_US_Carton.pdf`), and a **synthetic** two-panel pack (`backend/tests/fixtures/synthetic_pack.pdf`) with extra traps the real pack doesn't have (an oz equivalent, inconsistent "480g"/"480 g", a reworded tagline, a honey descriptor). No application code refers to either file's contents; tests assert behaviour.
+2. The bundled demo fixture is a real **rule-based** run on the real carton, so the demo is identical with or without Gemini. Gemini was also tested live on the real carton (extraction and vision both worked) and produces the same brief.
 3. "Exact" match means the same characters ignoring letter case (confidence **high**). Differences only in spacing or punctuation (e.g. "480g" vs "480 g") are *normalised* matches (confidence **check**).
 4. New weights are written in the artwork's own style ("480g" becomes "600g"). When the artwork is inconsistent, a conflict asks which style to use.
 5. Calculated suggestions (21.2 oz; approx. 13 servings from a 45 g serving) are offered only as clearly labelled choices and flagged for regulatory review. Nothing is filled in automatically.
@@ -88,7 +96,9 @@ Answers and resolutions recompute only the affected rows. A row that was accepte
 
 ## Known limitations
 
-- Not yet validated on the real artwork (see Assumption 1). Gemini preview models can be slow or overloaded, and a rate-limited key may run out of quota; every such failure falls back to rules with a visible warning.
+- Gemini preview models can be slow or overloaded, and a rate-limited key may run out of quota; every such failure falls back to rules with a visible warning.
+- Text converted to outlines (e.g. the curved "DANCING FISH" logo, the barcode digits) has no text layer, so only Gemini vision can read it.
+- The real carton prints "Serving size 85" without a unit, so no servings figure is calculated for the 600 g pack; the question asks you instead.
 - Without Tesseract or Gemini, flattened artwork cannot be read. The analysis stops at "Read artwork" with a clear message.
 - The "bee/honey imagery" check needs Gemini vision. Without it, the check is reported as *not checked* so that a human looks.
 - Nutrition tables are read as text blocks. New nutrition values come back as one row (free text), not cell by cell.
@@ -100,10 +110,12 @@ Answers and resolutions recompute only the affected rows. A row that was accepte
 
 ## 2-minute demo click-path
 
-1. **Upload:** click **Try full demo** (or drop the artwork, click **Use sample email**, then **Analyse**). Watch the nine stages tick through with their details.
+Uses the real Dancing Fish carton (bundled as the offline demo).
+
+1. **Upload:** click **Try full demo** (or drop `samples/DancingFish_Granola_Berry_US_Carton.pdf`, click **Use sample email**, then **Analyse**). Point at the stage details: *17 non-printing layers ignored, 10 covered text lines skipped, curved-text words rebuilt, panels from dieline*.
 2. **Understand:** hover sentence S2 to light up the oil and sweetener cards. Note that the oil card says "only".
-3. **Impacts ("You didn't mention this, but it follows"):** the oz equivalent "16.9oz", "approx. 10 servings", the nutrition table, "Honey (9%)", the front-panel copy "& golden honey" and the vegetarian claim. Tick *Show checks with nothing found* to show the checks that came back empty.
-4. **Questions (conflict):** C2, *Email says "sunflower oil only" but the artwork lists Rapeseed Oil + Sunflower Oil*. Pick **Use 'Sunflower Oil' only**. In C3, the tagline wording differs ("&" vs "and", missing "!"); pick **Same line**.
-5. **Missing info:** for Q1 (oz), pick **Update to 21.2oz** and watch R6 update. For Q3 (nutrition), type the values. Answer the rest; the progress bar reaches 10 of 10.
-6. **Review:** hover **Finalize brief**; it is disabled and the tooltip names the pending rows. Click R2 and the artwork zooms to the ingredients line with a pulse. Press **E**, change the value, and save (source becomes "User edit"). Select the last row and press **R** to reject it. Accept the rest with **A** (or the ✓ buttons). Show the *Do NOT change* panel and click the barcode item.
-7. **Export:** **Finalize brief** is now enabled. On the Export page, download the **Brief PDF**: brief table, Do NOT change list, annotated artwork, Q&A, and an appendix with the rejected row.
+3. **Impacts ("You didn't mention this, but it follows"):** "8 servings per container", the Nutrition Facts box *and* the reference-intake badges on the back panel, and "Honey (1%)". In the checklist, show the catch: *the pack already claims "Suitable for Vegans" while listing honey*. Replacing honey fixes that, flagged for regulatory review.
+4. **Questions (conflict):** C1, *Email says "sunflower oil only", but the artwork lists a blend of Rapeseed + Sunflower* ("Vegetable Oil (Rapeseed and Sunflower in varying proportions)"). Pick **Use 'Sunflower Oil' only**.
+5. **Missing info:** for Q1 (servings at 600 g), choose an option. For Q2 (nutrition), type the new values. For Q3 (declared % of date syrup), type e.g. 3. The progress bar reaches 5 of 5.
+6. **Review:** hover **Finalize brief**; it is disabled and the tooltip names the pending rows. Click R2 and the artwork zooms to the oil words in the ingredients. Press **E** to edit a value and save (source becomes "User edit"). Press **R** on a row to reject it. Accept the rest with **A**. Open *Do NOT change* and click "NO ADDED SUGAR" or the barcode.
+7. **Export:** **Finalize brief** is now enabled. Download the **Brief PDF**: table, Do NOT change list, annotated carton with one numbered badge per change, Q&A, and an appendix with the rejected row.

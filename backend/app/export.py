@@ -104,6 +104,7 @@ def annotated_png(p: Project, include_protected: bool = True) -> bytes:
                 continue
             n = nums[r.id]
             for loc in r.locations:
+                badge_done = False  # one numbered badge per location; extra boxes are just outlined
                 for b in loc.bboxes:
                     if b.page != pg.n:
                         continue
@@ -119,6 +120,9 @@ def annotated_png(p: Project, include_protected: bool = True) -> bytes:
                         color = PIL_TEAL
                         d.rectangle(box, fill=color + (35,))
                     d.rectangle(box, outline=color + (255,), width=max(2, int(3 * scale)))
+                    if badge_done:
+                        continue
+                    badge_done = True
                     rad = int(14 * scale)
                     cx, cy = box[0] - rad * 0.4, box[1] - rad * 0.4
                     cx, cy = max(rad, cx), max(rad, cy)
@@ -259,11 +263,16 @@ def brief_pdf(p: Project) -> bytes:
               Paragraph("Numbered boxes match the row numbers in the brief. Teal = change at an exact location; amber = approximate "
                         "location (check); red hatched = leave empty, do not redraw; dashed grey = do not change.", st["meta"]),
               Spacer(1, 6)]
-    png = annotated_png(p)
-    im = Image.open(io.BytesIO(png))
+    im = Image.open(io.BytesIO(annotated_png(p))).convert("RGB")
+    if max(im.size) > 2600:  # plenty for print preview; keeps the PDF small enough to email
+        k = 2600 / max(im.size)
+        im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+    jpg = io.BytesIO()
+    im.save(jpg, format="JPEG", quality=85, optimize=True)
+    jpg.seek(0)
     max_w, max_h = avail, page[1] - 60 * mm
     s = min(max_w / im.width, max_h / im.height)
-    story.append(RLImage(io.BytesIO(png), width=im.width * s, height=im.height * s))
+    story.append(RLImage(jpg, width=im.width * s, height=im.height * s))
 
     # ---- page 4: questions and conflicts
     story += [PageBreak(), Paragraph("Questions and answers", st["h2"])]

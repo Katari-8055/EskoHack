@@ -209,3 +209,57 @@ def test_upload_validation():
         ingest.validate("a.png", "image/png", (FIX / "synthetic_pack_flat.png").read_bytes(), "   ")
     with pytest.raises(store.NotFound):
         store.valid_id("../../etc/passwd")
+
+
+# ------------------------------------------------------------------ real carton artwork (skipped if absent)
+REAL = Path(__file__).resolve().parents[2] / "samples" / "DancingFish_Granola_Berry_US_Carton.pdf"
+
+
+@pytest.fixture(scope="module")
+def real_project():
+    if not REAL.exists():
+        pytest.skip("real artwork not in samples/")
+    pid = store.new_id()
+    data = REAL.read_bytes()
+    ingest.save_original(pid, ".pdf", data)
+    store.save(Project(id=pid, file_name=REAL.name, file_ext=".pdf", email_text=SAMPLE))
+    run_pipeline(pid)
+    p = store.load(pid)
+    yield p
+    for f in (store.UPLOADS_DIR / pid).glob("*"):
+        f.chmod(0o666)
+    shutil.rmtree(store.UPLOADS_DIR / pid, ignore_errors=True)
+    store.project_path(pid).unlink(missing_ok=True)
+
+
+def test_real_dieline_and_hidden_text_are_ignored(real_project):
+    texts = " | ".join(e.text for e in real_project.elements)
+    assert "Orientation" not in texts and "Copy free" not in texts and "Principal Display Panel" not in texts
+    assert "Typical Values per 100g" not in texts  # covered by the US Nutrition Facts box
+    assert not any(len(e.text) == 1 and e.text.isalpha() for e in real_project.elements)  # curved letters rebuilt
+
+
+def test_real_tagline_is_one_exact_match(real_project):
+    tag = next(r for r in real_project.rows if r.element == "Tagline")
+    assert tag.current_value == "Start tapping, swishing & shaking your tail fins!"
+    assert tag.confidence == "high" and not tag.depends_on_conflict_id
+    assert not any(c.kind == "quote_mismatch" for c in real_project.conflicts)
+
+
+def test_real_oil_blend_conflict(real_project):
+    oil = next(r for r in real_project.rows if r.element == "Ingredients: oil")
+    assert oil.current_value.startswith("Vegetable Oil (Rapeseed and Sunflower")
+    c = next(c for c in real_project.conflicts if c.kind == "exclusive_extra")
+    assert "Rapeseed" in c.title
+
+
+def test_real_panels_barcode_and_vegan_note(real_project):
+    panels = {e.panel for e in real_project.elements}
+    assert {"front", "back", "left"} <= panels
+    bc = next(r for r in real_project.rows if r.action == "leave_empty")
+    assert bc.locations[0].status == "exact" and bc.locations[0].label.startswith("Bars: Back panel")
+    honey = next(r for r in real_project.rows if r.element == "Ingredients: sweetener")
+    assert "already claims" in honey.reason and honey.needs_human_review
+    assert not any(q.kind in ("vegan_add", "diet_claim_existing") for q in real_project.questions)
+    ids = [i.id for i in real_project.protected_items]
+    assert len(ids) == len(set(ids)) and len(ids) < 40
