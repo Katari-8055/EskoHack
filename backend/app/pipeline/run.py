@@ -36,7 +36,25 @@ def _stage(p: Project, key: str, fn: Callable[[], str]) -> None:
         store.save(p)
 
 
-def run_pipeline(pid: str) -> None:
+def _run_downstream(p: Project, pid: str) -> None:
+    def s_extract():
+        changes, detail, warns = extract_changes.extract_changes(p.email_sentences)
+        p.warnings.extend(warns)
+        if not changes:
+            raise StageFailed("No change requests were found in the email. Please check the wording and try again.")
+        p.changes = changes
+        return detail + (f" ({warns[0]})" if warns else "")
+    _stage(p, "extract", s_extract)
+
+    ctx = Ctx(p)
+    _stage(p, "locate", lambda: locate.build_direct_rows(ctx, pid))
+    _stage(p, "impacts", lambda: impacts.run_impacts(ctx))
+    _stage(p, "conflicts", lambda: conflicts.run_conflicts(ctx))
+    _stage(p, "questions", lambda: questions.run_questions(ctx))
+    _stage(p, "brief", lambda: build_brief.build(ctx))
+
+
+def run_pipeline(pid: str, pause_on_low_confidence: bool = False) -> None:
     with store.lock_for(pid):
         p = store.load(pid)
         p.state = "ANALYZING"
@@ -67,27 +85,24 @@ def run_pipeline(pid: str) -> None:
         def s_artwork():
             res = artwork.read_artwork(pid, original, p.artwork_pages, use_vision=llm.available())
             p.elements = res.elements
+            p.extraction_summary = res.summary
             p.warnings.extend(res.warnings)
             if not any(e.text and not e.text.startswith("[") for e in p.elements):
                 raise StageFailed(res.warnings[-1] if res.warnings else "No readable text on the artwork.")
             return res.detail
         _stage(p, "artwork", s_artwork)
 
-        def s_extract():
-            changes, detail, warns = extract_changes.extract_changes(p.email_sentences)
-            p.warnings.extend(warns)
-            if not changes:
-                raise StageFailed("No change requests were found in the email. Please check the wording and try again.")
-            p.changes = changes
-            return detail + (f" ({warns[0]})" if warns else "")
-        _stage(p, "extract", s_extract)
+        if pause_on_low_confidence and p.extraction_summary and p.extraction_summary.unverified_low_confidence_elements > 0:
+            with store.lock_for(pid):
+                p.state = "VERIFY_ARTWORK"
+                p.log(
+                    "pipeline",
+                    f"Paused for artwork verification ({p.extraction_summary.unverified_low_confidence_elements} low-confidence element(s))",
+                )
+                store.save(p)
+            return
 
-        ctx = Ctx(p)
-        _stage(p, "locate", lambda: locate.build_direct_rows(ctx, pid))
-        _stage(p, "impacts", lambda: impacts.run_impacts(ctx))
-        _stage(p, "conflicts", lambda: conflicts.run_conflicts(ctx))
-        _stage(p, "questions", lambda: questions.run_questions(ctx))
-        _stage(p, "brief", lambda: build_brief.build(ctx))
+        _run_downstream(p, pid)
 
         with store.lock_for(pid):
             p.state = "REVIEW"
@@ -101,6 +116,39 @@ def run_pipeline(pid: str) -> None:
             p.state = "FAILED"
             p.error = str(e) if isinstance(e, StageFailed) else f"Unexpected error: {type(e).__name__}"
             p.log("pipeline", f"Analysis failed: {p.error}")
+            try:
+                store.save(p)
+            except Exception:
+                log.error("could not save failed state for %s", pid)
+
+
+def run_downstream_pipeline(pid: str) -> None:
+    """Continue or re-run stages 4-9 after artwork verification / manual text correction."""
+    with store.lock_for(pid):
+        p = store.load(pid)
+        p.state = "ANALYZING"
+        p.error = None
+        for st in p.stages:
+            if st.key in ("extract", "locate", "impacts", "conflicts", "questions", "brief"):
+                st.status = "pending"
+                st.detail = ""
+        p.log("pipeline", "Continuing analysis with verified artwork elements")
+        store.save(p)
+    t0 = time.time()
+    try:
+        _run_downstream(p, pid)
+        with store.lock_for(pid):
+            p.state = "REVIEW"
+            build_brief.settle_state(p)
+            p.log("pipeline", f"Downstream analysis finished in {time.time() - t0:.1f}s; state {p.state}")
+            store.save(p)
+    except Exception as e:
+        if not isinstance(e, StageFailed):
+            log.error("downstream pipeline crashed: %s", traceback.format_exc())
+        with store.lock_for(pid):
+            p.state = "FAILED"
+            p.error = str(e) if isinstance(e, StageFailed) else f"Unexpected error: {type(e).__name__}"
+            p.log("pipeline", f"Downstream analysis failed: {p.error}")
             try:
                 store.save(p)
             except Exception:

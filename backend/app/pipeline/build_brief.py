@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from ..models import (BBox, BriefRow, Location, Project, ProtectedItem, Question, Readiness,
-                      RowEffect, ConflictResolution, now_iso)
+from ..models import (ArtworkElement, BBox, BriefRow, Location, Project, ProtectedItem, Question, Readiness,
+                      RowEffect, ConflictResolution, Word, now_iso)
+from . import artwork
 from .context import Ctx
 from .locate import confidence_for, element_location
 
@@ -96,6 +97,17 @@ def build(ctx: Ctx) -> str:
             r.instruction = f"Awaiting answer to {r.depends_on_question_id}." if r.depends_on_question_id else "Review."
         if r.depends_on_conflict_id:
             r.confidence = "unconfirmed"
+        # Do not let unverified low-confidence OCR/vision text silently become confirmed facts
+        el_map = {e.id: e for e in p.elements}
+        for loc in r.locations:
+            if loc.element_id and loc.element_id in el_map:
+                el = el_map[loc.element_id]
+                if el.needs_verification and el.verification_status == "unverified":
+                    r.needs_human_review = True
+                    r.confidence = "unconfirmed"
+                    warn_note = "Matched unverified low-confidence artwork text; verify before finalizing."
+                    r.note = f"{r.note} {warn_note}".strip() if r.note else warn_note
+                    break
         r.status = "pending"
     for q in ctx.questions:
         q.related_row_ids = [remap[x] for x in q.related_row_ids]
@@ -346,3 +358,60 @@ def _refresh_protected(p: Project) -> List[ProtectedItem]:
             i.id = f"P{next_n}"
             next_n += 1
     return fresh
+
+
+def _rebuild_words(el: ArtworkElement, new_text: str) -> List[Word]:
+    """Rebuild Word spans for corrected element text, reusing original word bboxes proportionally."""
+    tokens = new_text.split()
+    old_words = el.words
+    out: List[Word] = []
+    pos = 0
+    for idx, tok in enumerate(tokens):
+        start = new_text.find(tok, pos)
+        if start == -1:
+            start = pos
+        end = start + len(tok)
+        pos = end
+        if old_words:
+            mapped_idx = min(len(old_words) - 1, int(idx * len(old_words) / max(len(tokens), 1)))
+            bbox = old_words[mapped_idx].bbox
+            line = old_words[mapped_idx].line
+        else:
+            bbox = el.bbox
+            line = 0
+        out.append(Word(text=tok, bbox=bbox, line=line, start=start, end=end))
+    return out
+
+
+def patch_element(
+    p: Project,
+    element_id: str,
+    text: Optional[str] = None,
+    verification_status: Optional[str] = None,
+) -> ArtworkElement:
+    el = next((e for e in p.elements if e.id == element_id), None)
+    if el is None:
+        raise OpError(f"Artwork element {element_id} not found", 404)
+    if text is not None:
+        cleaned = text.strip()
+        if not cleaned:
+            raise OpError("Element text cannot be empty", 422)
+        if el.original_text is None:
+            el.original_text = el.text
+        el.text = cleaned
+        el.words = _rebuild_words(el, cleaned)
+        el.verification_status = "corrected"
+        el.needs_verification = False
+        el.verified_at = now_iso()
+        p.log("artwork_verify", f"{element_id} corrected: '{el.original_text}' -> '{cleaned}'")
+    elif verification_status is not None:
+        el.verification_status = verification_status  # type: ignore[assignment]
+        el.needs_verification = verification_status == "unverified" and (
+            el.confidence_level == "low" or el.method == "vision"
+        )
+        el.verified_at = now_iso() if verification_status in ("verified", "corrected") else None
+        p.log("artwork_verify", f"{element_id} marked {verification_status}")
+    else:
+        raise OpError("Nothing to change", 422)
+    p.extraction_summary = artwork.compute_extraction_summary(p.elements)
+    return el

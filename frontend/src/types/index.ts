@@ -9,8 +9,22 @@ export type Role =
 export type Panel = "front" | "back" | "side" | "unknown";
 
 export interface ArtworkElement {
-  id: string; text: string; bbox: BBox; method: "native" | "ocr" | "vision" | "raster";
-  ocr_confidence?: number | null; role: Role; role_source: string; panel: Panel; font_size?: number | null;
+  id: string; text: string; original_text?: string | null; bbox: BBox;
+  method: "native" | "ocr" | "vision" | "raster";
+  extraction_method?: "native_pdf" | "tesseract" | "gemini_vision" | "raster" | null;
+  ocr_confidence?: number | null;
+  confidence_level?: "high" | "medium" | "low" | null;
+  needs_verification?: boolean;
+  verification_status?: "unverified" | "verified" | "corrected";
+  verified_at?: string | null;
+  role: Role; role_source: string; panel: Panel; font_size?: number | null;
+}
+export interface ExtractionSummary {
+  total_elements: number; native_pdf_elements: number; ocr_elements: number; vision_elements: number;
+  low_confidence_elements: number; medium_confidence_elements: number; high_confidence_elements: number;
+  unverified_low_confidence_elements: number; verified_elements: number; corrected_elements: number;
+  tesseract_available: boolean; tesseract_error?: string | null;
+  thresholds: { high: number; medium: number };
 }
 export interface ArtworkPage { n: number; width_px: number; height_px: number; word_count: number; text_source: string }
 
@@ -62,23 +76,27 @@ export interface Readiness {
   ready: boolean; rows_total: number; rows_decided: number; questions_total: number; questions_answered: number;
   conflicts_total: number; conflicts_resolved: number; blockers: string[];
 }
-export type ProjectState = "CREATED" | "ANALYZING" | "NEEDS_INPUT" | "REVIEW" | "FINALIZED" | "FAILED";
+export type ProjectState = "CREATED" | "ANALYZING" | "VERIFY_ARTWORK" | "NEEDS_INPUT" | "REVIEW" | "FINALIZED" | "FAILED";
 
 export interface Project {
   id: string; created_at: string; state: ProjectState; demo: boolean; product_name: string; file_name: string;
   email_text: string; stages: Stage[]; assumptions: string[]; warnings: string[]; error?: string | null; llm_used: boolean;
-  email_sentences: EmailSentence[]; artwork_pages: ArtworkPage[]; elements: ArtworkElement[]; changes: ExtractedChange[];
+  email_sentences: EmailSentence[]; artwork_pages: ArtworkPage[]; elements: ArtworkElement[];
+  extraction_summary?: ExtractionSummary | null;
+  changes: ExtractedChange[];
   rows: BriefRow[]; conflicts: Conflict[]; questions: Question[]; protected_items: ProtectedItem[];
   impact_checks: ImpactCheck[]; event_log: { ts: string; kind: string; message: string }[];
   finalized_at?: string | null; readiness: Readiness;
 }
 
+export interface TesseractStatus { available: boolean; cmd?: string | null; version?: string | null; error?: string | null }
 export interface AppConfig {
   demo_mode: boolean; llm_available: boolean; llm_reason?: string | null; model?: string | null; tesseract: boolean;
+  tesseract_status?: TesseractStatus; ocr_thresholds?: { high: number; medium: number };
   demo_fixture: boolean; sample_email: string; limits: { max_mb: number; max_pdf_pages: number; types: string[] };
 }
 
-export type Step = "upload" | "analysis" | "understand" | "impacts" | "questions" | "review" | "export";
+export type Step = "upload" | "analysis" | "verify" | "understand" | "impacts" | "questions" | "review" | "export";
 
 export const BRIEF_COLUMNS = [
   "Element", "Current value on artwork", "New value", "Location on artwork", "Reason for change",

@@ -8,16 +8,17 @@ interface Box {
   key: string;
   rowId?: string;
   protectedId?: string;
+  elementId?: string;
   num?: string;
   b: BBox;
-  kind: "change" | "approx" | "protect" | "empty";
+  kind: "change" | "approx" | "protect" | "empty" | "ocr_high" | "ocr_medium" | "ocr_low";
   label: string;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export default function ArtworkViewer({ project }: { project: Project }) {
-  const { selectedRowId, focusedProtectedId, focusTick, selectRow, focusProtected } = useApp();
+export default function ArtworkViewer({ project, mode = "review" }: { project: Project; mode?: "review" | "verify" }) {
+  const { selectedRowId, focusedProtectedId, focusedElementId, focusTick, selectRow, focusProtected, focusElement } = useApp();
   const [page, setPage] = useState(project.artwork_pages[0]?.n ?? 1);
   const [t, setT] = useState({ s: 1, x: 0, y: 0 });
   const [animate, setAnimate] = useState(false);
@@ -52,6 +53,26 @@ export default function ArtworkViewer({ project }: { project: Project }) {
 
   const boxes = useMemo<Box[]>(() => {
     const out: Box[] = [];
+    if (mode === "verify") {
+      for (const el of project.elements) {
+        if (el.text.startsWith("[")) continue;
+        let kind: Box["kind"] = "change";
+        if (el.method === "ocr" || el.extraction_method === "tesseract") {
+          kind = el.confidence_level === "high" ? "ocr_high" : el.confidence_level === "medium" ? "ocr_medium" : "ocr_low";
+        } else if (el.method === "vision" || el.extraction_method === "gemini_vision") {
+          kind = "approx";
+        }
+        out.push({
+          key: el.id,
+          elementId: el.id,
+          num: el.id.replace("A", ""),
+          b: el.bbox,
+          kind,
+          label: `${el.id} (${el.extraction_method ?? el.method}): ${el.text.slice(0, 60)}`,
+        });
+      }
+      return out;
+    }
     if (showProtected || focusedProtectedId) {
       for (const it of project.protected_items) {
         if (it.status !== "active" || it.kind !== "protect") continue;
@@ -86,7 +107,12 @@ export default function ArtworkViewer({ project }: { project: Project }) {
       ? project.rows.find((r) => r.id === selectedRowId)?.locations.flatMap((l) => l.bboxes) ?? []
       : focusedProtectedId
         ? project.protected_items.find((i) => i.id === focusedProtectedId)?.locations.flatMap((l) => l.bboxes) ?? []
-        : [];
+        : focusedElementId
+          ? (() => {
+              const el = project.elements.find((e) => e.id === focusedElementId);
+              return el ? [el.bbox] : [];
+            })()
+          : [];
     if (!targets.length) return;
     const tp = targets[0].page;
     if (tp !== page) {
@@ -133,8 +159,24 @@ export default function ArtworkViewer({ project }: { project: Project }) {
     setT({ s: ns, x: mx - (mx - t.x) * (ns / t.s), y: my - (my - t.y) * (ns / t.s) });
   }
 
-  const stroke = { change: "#0E9F9A", approx: "#D98C00", protect: "#8A93A3", empty: "#D64541" } as const;
-  const fill = { change: "rgba(14,159,154,0.12)", approx: "rgba(217,140,0,0.14)", protect: "rgba(0,0,0,0)", empty: "url(#hatch)" } as const;
+  const stroke = {
+    change: "#0E9F9A",
+    approx: "#D98C00",
+    protect: "#8A93A3",
+    empty: "#D64541",
+    ocr_high: "#16A34A",
+    ocr_medium: "#D98C00",
+    ocr_low: "#D64541",
+  } as const;
+  const fill = {
+    change: "rgba(14,159,154,0.12)",
+    approx: "rgba(217,140,0,0.14)",
+    protect: "rgba(0,0,0,0)",
+    empty: "url(#hatch)",
+    ocr_high: "rgba(22,163,74,0.12)",
+    ocr_medium: "rgba(217,140,0,0.14)",
+    ocr_low: "rgba(214,69,65,0.16)",
+  } as const;
   const r = 11 / t.s;
 
   return (
@@ -205,7 +247,10 @@ export default function ArtworkViewer({ project }: { project: Project }) {
               </pattern>
             </defs>
             {boxes.filter((b) => b.b.page === page).map((bx) => {
-              const sel = (bx.rowId && bx.rowId === selectedRowId) || (bx.protectedId && bx.protectedId === focusedProtectedId);
+              const sel =
+                (bx.rowId && bx.rowId === selectedRowId) ||
+                (bx.protectedId && bx.protectedId === focusedProtectedId) ||
+                (bx.elementId && bx.elementId === focusedElementId);
               const x = bx.b.x0 * W - 3, y = bx.b.y0 * H - 3, w = (bx.b.x1 - bx.b.x0) * W + 6, h = (bx.b.y1 - bx.b.y0) * H + 6;
               return (
                 <g
@@ -215,6 +260,7 @@ export default function ArtworkViewer({ project }: { project: Project }) {
                     if (drag.current?.moved) return;
                     if (bx.rowId) selectRow(bx.rowId, false);
                     else if (bx.protectedId) focusProtected(bx.protectedId);
+                    else if (bx.elementId) focusElement(bx.elementId, false);
                   }}
                 >
                   <title>{bx.label}</title>
@@ -240,12 +286,21 @@ export default function ArtworkViewer({ project }: { project: Project }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-hair px-3 py-2 text-[11px] text-ink-soft" aria-label="Legend">
-        <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-teal bg-teal/10" /> Change (exact)</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-dashed border-amber bg-amber/10" /> Approximate</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border border-dashed border-ink-muted" /> Do not change</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-bad bg-[repeating-linear-gradient(45deg,rgba(214,69,65,.5)_0_2px,transparent_2px_5px)]" /> Leave empty</span>
-      </div>
+      {mode === "verify" ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-hair px-3 py-2 text-[11px] text-ink-soft" aria-label="Legend">
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-teal bg-teal/10" /> Native PDF</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-[#16A34A] bg-[#16A34A]/10" /> OCR High (85–100)</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-amber bg-amber/10" /> OCR Medium (60–84)</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-bad bg-bad/10" /> OCR Low (&lt;60)</span>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-hair px-3 py-2 text-[11px] text-ink-soft" aria-label="Legend">
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-teal bg-teal/10" /> Change (exact)</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-dashed border-amber bg-amber/10" /> Approximate</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border border-dashed border-ink-muted" /> Do not change</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-4 rounded-sm border-2 border-bad bg-[repeating-linear-gradient(45deg,rgba(214,69,65,.5)_0_2px,transparent_2px_5px)]" /> Leave empty</span>
+        </div>
+      )}
     </div>
   );
 }

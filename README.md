@@ -28,12 +28,45 @@ npm run dev:demo
 `make setup`, `make dev` and `make demo` do the same on macOS/Linux.
 Tests: `npm test` (backend pytest). Type-check: `npm run typecheck`.
 
-### Optional: Tesseract OCR (for flattened artwork)
-PDF artwork with a text layer is read natively. A flattened PDF or a PNG/JPG needs OCR (or Gemini vision).
-- **Windows:** install the UB-Mannheim build: `winget install UB-Mannheim.TesseractOCR` (needs admin) or the installer from https://github.com/UB-Mannheim/tesseract/wiki. PackPilot also looks in `C:\Program Files\Tesseract-OCR\`.
-- **macOS:** `brew install tesseract`. **Debian/Ubuntu:** `sudo apt install tesseract-ocr`.
+### Optional: Tesseract OCR (for flattened artwork & images)
 
-If Tesseract is missing, OCR is skipped and the stage detail says so. With a Gemini key, vision boxes are used instead and marked *approximate*.
+PDF artwork with a selectable text layer is read natively by PyMuPDF. Flattened PDFs (outlined/rasterized text) and PNG/JPG uploads use **Tesseract OCR** (or Gemini Vision as an additional fallback).
+
+#### Installation
+- **Windows:**
+  - Install via winget: `winget install UB-Mannheim.TesseractOCR` (run in an elevated terminal), or download the installer from <https://github.com/UB-Mannheim/tesseract/wiki>.
+  - Add the install folder (typically `C:\Program Files\Tesseract-OCR`) to your system `PATH`, **or** set `TESSERACT_CMD` in `.env` (for example, `TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe`).
+- **macOS:**
+  - `brew install tesseract`
+  - If Homebrew's bin directory is not on `PATH` for your Python environment, set `TESSERACT_CMD=/opt/homebrew/bin/tesseract` (Apple Silicon) or `/usr/local/bin/tesseract` (Intel) in `.env`.
+- **Linux (Debian/Ubuntu):**
+  - `sudo apt update && sudo apt install -y tesseract-ocr`
+  - Verify with `which tesseract` (usually `/usr/bin/tesseract`).
+
+#### How automatic PDF OCR fallback works
+1. PackPilot first attempts native PDF text extraction with PyMuPDF (`native_pdf`).
+2. Each page is checked independently for usable alphanumeric words (`OCR_SPARSE_WORDS`, default `20`). Pages with sufficient native text skip OCR completely to avoid duplicate text.
+3. If a page is flattened, scanned, or sparse (or the upload is a PNG/JPG), PackPilot renders that page at `OCR_DPI` (default `300` DPI), applies gentle modular preprocessing (EXIF orientation fix, grayscale, autocontrast, mild contrast enhancement), and runs `pytesseract.image_to_data()`.
+4. Extracted words and bounding boxes are normalized to `[0, 1]` coordinates so they align with the interactive artwork viewer.
+
+#### OCR confidence scoring
+- Word-level confidences from Tesseract (`0–100`) are aggregated into element-level scores (ignoring `-1` / non-word markers without fabricating scores).
+- Native PDF (`native_pdf`) and Gemini Vision (`gemini_vision`) elements do **not** receive fabricated OCR confidence scores.
+- OCR elements are categorized using configurable thresholds (`OCR_CONF_HIGH=85`, `OCR_CONF_MEDIUM=60`):
+  - **High (85–100):** Green badge
+  - **Medium (60–84):** Yellow badge
+  - **Low (< 60 or unavailable):** Red badge — automatically flagged for manual verification
+
+#### Manual text verification & correction
+- When low-confidence OCR elements are detected, analysis pauses at the **Verify Art** step before running downstream change/conflict detection.
+- You can inspect the artwork preview, click any element to zoom to its bounding box, edit misread OCR text, save corrections, or mark elements as verified.
+- The original OCR text is preserved alongside your correction for traceability, and all downstream stages (change location, follow-on impacts, conflict detection, and brief generation) use the corrected text.
+
+#### Troubleshooting when Tesseract is unavailable
+- PackPilot will **not** crash if Tesseract is missing; `/api/config` and the **Verify Art** summary report the exact reason and remediation.
+- Verify installation with `tesseract --version` in a new terminal.
+- If `tesseract` is installed but not on `PATH`, set `TESSERACT_CMD` in `.env` to the full executable path and restart the backend.
+- Without Tesseract, native PDFs still work normally, and flattened/image artwork can still fall back to Gemini Vision if `GEMINI_API_KEY` is configured (marked as approximate).
 
 ### Gemini
 Set `GEMINI_API_KEY` and `GEMINI_MODEL` (any vision-capable model) in `.env`. The key is only read by the backend. Every call uses temperature 0, a Pydantic response schema, one corrective retry and a 60 s timeout, and fails with a friendly message. Without a key, the rule-based path runs end to end.
@@ -66,7 +99,7 @@ Set `GEMINI_API_KEY` and `GEMINI_MODEL` (any vision-capable model) in `.env`. Th
 
 Answers and resolutions recompute only the affected rows. A row that was accepted goes back to *pending* if its value changes. A user edit always wins over a later answer.
 
-**API:** `POST /api/projects`, `/analyze`, `GET /api/projects/{id}` (+ `/status`, `/pages/{n}.png`, `/readiness`), `PATCH /rows/{row_id}`, `POST /questions/{qid}/answer`, `POST /conflicts/{cid}/resolve`, `PATCH /protected/{item_id}`, `POST /finalize` (409 + blockers), `GET /export/pdf | /export/json | /export/annotated.png | /export/preview.png`, `POST /api/demo`, `GET /api/config`.
+**API:** `POST /api/projects`, `/analyze`, `/continue`, `GET /api/projects/{id}` (+ `/status`, `/elements`, `/pages/{n}.png`, `/readiness`), `PATCH /elements/{element_id}`, `PATCH /rows/{row_id}`, `POST /questions/{qid}/answer`, `POST /conflicts/{cid}/resolve`, `PATCH /protected/{item_id}`, `POST /finalize` (409 + blockers), `GET /export/pdf | /export/json | /export/annotated.png | /export/preview.png`, `POST /api/demo`, `GET /api/config`.
 
 **Layout:** `backend/app/{main,models,llm,export,store}.py`, `backend/app/pipeline/*.py`, `backend/data/`, `backend/tests/`, `backend/scripts/`, `frontend/src/{pages,components,store,api,types}`, `samples/`.
 

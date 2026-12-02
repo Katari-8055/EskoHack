@@ -33,7 +33,8 @@ export default function AnalysisPage() {
           setProject(p);
           if (s.state !== "FAILED" && !advanced.current) {
             advanced.current = true;
-            setTimeout(() => alive && go("understand"), 900);
+            const nextStep = s.state === "VERIFY_ARTWORK" ? "verify" : "understand";
+            setTimeout(() => alive && go(nextStep), 900);
           }
           return;
         }
