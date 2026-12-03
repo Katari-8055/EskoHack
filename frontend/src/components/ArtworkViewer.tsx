@@ -312,11 +312,16 @@ export default function ArtworkViewer({ project, act }: { project: Project; act:
                     if (bx.rowId) selectRow(bx.rowId);
                     else if (bx.protectedId) focusProtected(bx.protectedId);
                   }}
-                  opacity={sel && !isSel ? (protect ? 0.25 : 0.55) : 1}
+                  opacity={sel && !isSel ? (protect ? 0.45 : 0.55) : 1}
                 >
                   <title>{bx.label}</title>
-                  <rect x={x} y={y} width={w} height={h} rx={3 / t.s} fill={fill} stroke={m.hex}
-                    strokeWidth={isSel ? 3 : protect ? 1.2 : 2} strokeDasharray={protect ? "5 4" : undefined} vectorEffect="non-scaling-stroke" />
+                  {protect && (
+                    // white halo under the dashed line so it reads on dark, busy or photo backgrounds
+                    <rect x={x} y={y} width={w} height={h} rx={3 / t.s} fill="none" stroke="#FFFFFF"
+                      strokeWidth={isSel ? 5.5 : 4} strokeOpacity={0.9} vectorEffect="non-scaling-stroke" />
+                  )}
+                  <rect x={x} y={y} width={w} height={h} rx={3 / t.s} fill={protect ? "rgba(71,85,105,0.06)" : fill} stroke={m.hex}
+                    strokeWidth={isSel ? 3 : 2} strokeDasharray={protect ? "7 4" : undefined} vectorEffect="non-scaling-stroke" />
                   {bx.uncertain && (
                     <rect x={x - 3 / t.s} y={y - 3 / t.s} width={w + 6 / t.s} height={h + 6 / t.s} rx={5 / t.s} fill="none"
                       stroke={ATTENTION_HEX} strokeWidth={1.6} strokeDasharray="6 3" vectorEffect="non-scaling-stroke" />

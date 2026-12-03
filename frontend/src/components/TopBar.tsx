@@ -13,12 +13,12 @@ interface WorkflowStep {
 /** The workflow, in the order a user goes through it. Several routes can belong to one step. */
 export const WORKFLOW: WorkflowStep[] = [
   { key: "upload", label: "Upload", hint: "Add the current artwork and the product-team email", covers: ["upload", "analysis"] },
-  { key: "understand", label: "Understand changes", hint: "What the email asks for, and what else it affects", covers: ["understand", "impacts"] },
-  { key: "questions", label: "Answer questions", hint: "Missing information and email-vs-artwork conflicts", covers: ["questions"],
+  { key: "understand", label: "Changes", hint: "What the email asks for, and what else it affects", covers: ["understand", "impacts"] },
+  { key: "questions", label: "Questions", hint: "Missing information and email-vs-artwork conflicts", covers: ["questions"],
     open: (p) => p.questions.filter((q) => !q.answer).length + p.conflicts.filter((c) => !c.resolution).length },
-  { key: "review", label: "Review & approve", hint: "Check each change on the artwork and approve, edit or reject it", covers: ["review"],
+  { key: "review", label: "Review", hint: "Check each change on the artwork and approve, edit or reject it", covers: ["review"],
     open: (p) => p.rows.filter((r) => r.status === "pending").length },
-  { key: "export", label: "Revision brief", hint: "Download the brief for the design agency", covers: ["export"] },
+  { key: "export", label: "Brief", hint: "Download the brief for the design agency", covers: ["export"] },
 ];
 
 export default function TopBar() {

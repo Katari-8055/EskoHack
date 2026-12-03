@@ -28,7 +28,7 @@ def _calc_vars(ctx: Ctx, vars: Dict) -> Dict:
             n = g / size
             value = re.sub(r"\d+(?:[.,]\d+)?", str(round(n)), match, count=1)
             v["calc_servings_value"] = value
-            v["calc_servings_label"] = f"'{value}' (calculated: {new} ÷ {size:g} g serving = {n:.1f})"
+            v["calc_servings_label"] = f"'{value}' ({new} ÷ {size:g} g)"
     return v
 
 

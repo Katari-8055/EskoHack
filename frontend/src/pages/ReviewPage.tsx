@@ -12,15 +12,13 @@ import { displayStatus, rowAttention } from "../lib/visual";
 import { useApp } from "../store/useApp";
 import type { BriefRow } from "../types";
 
-type Filter = "all" | "todo" | "attention" | "found" | "approved" | "rejected";
+type Filter = "all" | "todo" | "attention" | "done";
 
 const FILTERS: { key: Filter; label: string; hint: string }[] = [
-  { key: "all", label: "All", hint: "Every proposed change" },
-  { key: "todo", label: "To review", hint: "Not approved or rejected yet" },
-  { key: "attention", label: "Needs attention", hint: "Waiting for an answer, in conflict, needs sign-off or location uncertain" },
-  { key: "found", label: "Found by PackPilot", hint: "Not in the email: they follow from a requested change" },
-  { key: "approved", label: "Approved", hint: "Will go into the brief" },
-  { key: "rejected", label: "Rejected", hint: "Left out of the brief" },
+  { key: "all", label: "All", hint: "Every change" },
+  { key: "todo", label: "To review", hint: "Not decided yet" },
+  { key: "attention", label: "Needs attention", hint: "Needs an answer, a choice, sign-off or a location check" },
+  { key: "done", label: "Done", hint: "Approved or rejected" },
 ];
 
 export default function ReviewPage() {
@@ -50,9 +48,7 @@ export default function ReviewPage() {
     switch (f) {
       case "todo": return s === "pending" || s === "verify";
       case "attention": return r.status !== "rejected" && rowAttention(r, project).length > 0;
-      case "found": return r.type === "follow_on";
-      case "approved": return s === "approved" || s === "edited";
-      case "rejected": return s === "rejected";
+      case "done": return s === "approved" || s === "edited" || s === "rejected";
       default: return true;
     }
   }, [project]);
@@ -128,27 +124,20 @@ export default function ReviewPage() {
   return (
     <div className="flex min-h-[calc(100vh-59px)] flex-col">
       <div className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5">
-        {/* title + progress */}
-        <div className="mb-3 flex flex-wrap items-end gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <p className="label text-teal">Step 4 of 5 · Review &amp; approve</p>
-            <h1 className="truncate text-2xl font-semibold">{project.product_name || "Artwork review"}</h1>
-          </div>
-          <div className="min-w-[240px] flex-1 sm:max-w-sm" aria-label="Review progress">
-            <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="font-semibold tnum">{decided} of {project.rows.length} changes reviewed</span>
-              <span className="text-ink-muted tnum">{approved} approved · {rejected} rejected</span>
-            </div>
-            <div className="flex h-2 overflow-hidden rounded-full bg-hair">
+        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <h1 className="min-w-0 truncate text-2xl font-semibold">{project.product_name || "Review"}</h1>
+          <div className="flex items-center gap-2" aria-label="Progress" title={`${approved} approved · ${rejected} rejected`}>
+            <div className="flex h-2 w-40 overflow-hidden rounded-full bg-hair">
               <div className="h-full bg-ok transition-all duration-500" style={{ width: pct(approved) }} />
               <div className="h-full bg-slate-400 transition-all duration-500" style={{ width: pct(rejected) }} />
             </div>
+            <span className="text-xs font-semibold tnum text-ink-soft">{decided}/{project.rows.length} reviewed</span>
           </div>
-          <div className="ml-auto hidden rounded-xl border border-hair bg-white p-0.5 lg:flex" role="radiogroup" aria-label="Layout">
-            {([["artwork", PanelLeft, "Bigger artwork"], ["brief", PanelRight, "Bigger change list"]] as const).map(([k, Icon, label]) => (
-              <button key={k} role="radio" aria-checked={layout === k} onClick={() => setLayout(k)} title={label}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${layout === k ? "bg-ink text-white" : "text-ink-soft hover:bg-canvas"}`}>
-                <Icon size={14} /> {label}
+          <div className="ml-auto hidden rounded-lg border border-hair bg-white p-0.5 lg:flex" role="radiogroup" aria-label="Layout">
+            {([["artwork", PanelLeft, "Bigger artwork"], ["brief", PanelRight, "Bigger list"]] as const).map(([k, Icon, label]) => (
+              <button key={k} role="radio" aria-checked={layout === k} onClick={() => setLayout(k)} title={label} aria-label={label}
+                className={`rounded-md p-1.5 ${layout === k ? "bg-ink text-white" : "text-ink-soft hover:bg-canvas"}`}>
+                <Icon size={15} />
               </button>
             ))}
           </div>
@@ -184,16 +173,19 @@ export default function ReviewPage() {
                   );
                 })}
               </div>
-              <div className="ml-auto flex rounded-lg border border-hair bg-white p-0.5" role="radiogroup" aria-label="View">
-                <button role="radio" aria-checked={view === "cards"} onClick={() => setView("cards")} title="Easy-to-read change cards"
+              <span className="ml-auto text-ink-muted" title="Keyboard: J / K next · A approve · E edit · R reject" aria-label="Keyboard shortcuts: J and K to move, A approve, E edit, R reject">
+                <Keyboard size={15} />
+              </span>
+              <div className="flex rounded-lg border border-hair bg-white p-0.5" role="radiogroup" aria-label="View">
+                <button role="radio" aria-checked={view === "cards"} onClick={() => setView("cards")} title="Cards"
                   className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${view === "cards" ? "bg-ink text-white" : "text-ink-soft"}`}><LayoutList size={13} /> Cards</button>
-                <button role="radio" aria-checked={view === "table"} onClick={() => setView("table")} title="The brief table with the six agreed columns"
-                  className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${view === "table" ? "bg-ink text-white" : "text-ink-soft"}`}><Table2 size={13} /> Brief table</button>
+                <button role="radio" aria-checked={view === "table"} onClick={() => setView("table")} title="The six-column brief table"
+                  className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${view === "table" ? "bg-ink text-white" : "text-ink-soft"}`}><Table2 size={13} /> Table</button>
               </div>
             </div>
 
             {!rows.length ? (
-              <div className="card"><EmptyState icon={<Search size={22} />} title="Nothing here" body={filter === "todo" ? "Every change has a decision." : "No changes match this filter."} /></div>
+              <div className="card"><EmptyState icon={<Search size={22} />} title="Nothing here" body={filter === "todo" ? "All decided." : undefined} /></div>
             ) : view === "table" ? (
               <section className="card overflow-hidden">
                 <BriefTable rows={rows} project={project} act={act} editingId={editingId} setEditingId={setEditingId} />
@@ -203,7 +195,7 @@ export default function ReviewPage() {
                 {direct.length > 0 && (
                   <section aria-labelledby="h-direct" className="space-y-3">
                     <h2 id="h-direct" className="flex items-baseline gap-2 text-sm font-semibold">
-                      Requested in the email <span className="font-normal text-ink-muted">· {direct.length}</span>
+                      From the email <span className="font-normal text-ink-muted">{direct.length}</span>
                     </h2>
                     {direct.map(card)}
                   </section>
@@ -211,7 +203,7 @@ export default function ReviewPage() {
                 {found.length > 0 && (
                   <section aria-labelledby="h-found" className="space-y-3">
                     <h2 id="h-found" className="flex flex-wrap items-baseline gap-2 text-sm font-semibold">
-                      Found by PackPilot <span className="font-normal text-ink-muted">· {found.length} · not in the email, but they follow from it</span>
+                      Also affected <span className="font-normal text-ink-muted">{found.length}</span>
                     </h2>
                     {found.map(card)}
                   </section>
@@ -219,12 +211,6 @@ export default function ReviewPage() {
               </>
             )}
 
-            <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-              <Keyboard size={12} /> Shortcuts:
-              <kbd className="rounded border border-hair bg-white px-1">J</kbd>/<kbd className="rounded border border-hair bg-white px-1">K</kbd> next / previous ·
-              <kbd className="rounded border border-hair bg-white px-1">A</kbd> approve · <kbd className="rounded border border-hair bg-white px-1">E</kbd> edit ·
-              <kbd className="rounded border border-hair bg-white px-1">R</kbd> reject
-            </p>
             <ProtectedPanel project={project} />
           </div>
         </div>

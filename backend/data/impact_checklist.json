@@ -1,12 +1,49 @@
 {
   "version": 1,
   "notes": "Generic follow-on checks. Every check runs against whatever text is actually found on the artwork. Templates use {old}, {new}, {old_term}, {new_term}, {match}, {desc}, {calc_oz}, {calc_servings}, {fit}.",
-  "animal_derived_terms": ["honey", "milk", "butter", "cream", "egg", "eggs", "gelatine", "gelatin", "beeswax", "whey", "yoghurt", "yogurt", "lanolin", "carmine", "royal jelly", "propolis"],
+  "animal_derived_terms": [
+    "honey",
+    "milk",
+    "butter",
+    "cream",
+    "egg",
+    "eggs",
+    "gelatine",
+    "gelatin",
+    "beeswax",
+    "whey",
+    "yoghurt",
+    "yogurt",
+    "lanolin",
+    "carmine",
+    "royal jelly",
+    "propolis"
+  ],
   "imagery_keywords": {
-    "honey": ["bee", "bees", "honeycomb", "honey dipper", "dipper", "hive", "honey jar", "honey drip"],
-    "milk": ["cow", "milk", "bottle", "dairy"],
-    "egg": ["egg", "hen", "chicken"],
-    "*": ["{old_term}"]
+    "honey": [
+      "bee",
+      "bees",
+      "honeycomb",
+      "honey dipper",
+      "dipper",
+      "hive",
+      "honey jar",
+      "honey drip"
+    ],
+    "milk": [
+      "cow",
+      "milk",
+      "bottle",
+      "dairy"
+    ],
+    "egg": [
+      "egg",
+      "hen",
+      "chicken"
+    ],
+    "*": [
+      "{old_term}"
+    ]
   },
   "categories": [
     {
@@ -14,31 +51,61 @@
       "trigger": "weight",
       "label": "Weight change",
       "checks": [
-        {"id": "old_weight_everywhere", "label": "Every other instance of the old weight", "kind": "direct_occurrences"},
         {
-          "id": "imperial_equivalent", "label": "oz / lb equivalents of the weight", "kind": "regex",
-          "pattern": "(?<![\\w.])\\d+(?:[.,]\\d+)?\\s?(?:oz|lbs?)\\b", "exclude_roles": ["nutrition", "ingredients"],
-          "row": {"element": "Imperial weight equivalent", "action": "update",
-                  "reason": "The net weight changes from {old} to {new}, so the imperial equivalent '{match}' of the old weight will be wrong.",
-                  "question": "imperial", "review": true}
+          "id": "old_weight_everywhere",
+          "label": "Every other instance of the old weight",
+          "kind": "direct_occurrences"
         },
         {
-          "id": "servings", "label": "Servings per pack", "kind": "regex",
+          "id": "imperial_equivalent",
+          "label": "oz / lb equivalents of the weight",
+          "kind": "regex",
+          "pattern": "(?<![\\w.])\\d+(?:[.,]\\d+)?\\s?(?:oz|lbs?)\\b",
+          "exclude_roles": [
+            "nutrition",
+            "ingredients"
+          ],
+          "row": {
+            "element": "Imperial weight equivalent",
+            "action": "update",
+            "reason": "The net weight changes from {old} to {new}, so the imperial equivalent '{match}' of the old weight will be wrong.",
+            "question": "imperial",
+            "review": true
+          }
+        },
+        {
+          "id": "servings",
+          "label": "Servings per pack",
+          "kind": "regex",
           "pattern": "(?:approx\\.?\\s*|about\\s+|around\\s+)?\\d+(?:[.,]\\d+)?\\s+(?:servings?|portions?|bowls?)\\b|(?:servings?|portions?)\\s+per\\s+pack\\s*:?\\s*(?:approx\\.?\\s*)?\\d+|\\bserves\\s+\\d+",
-          "exclude_roles": ["ingredients"],
-          "row": {"element": "Servings per pack", "action": "update",
-                  "reason": "Servings per pack ('{match}') were based on the old {old} pack; at {new} the count changes. PackPilot does not calculate this for you.",
-                  "question": "servings", "review": true}
+          "exclude_roles": [
+            "ingredients"
+          ],
+          "row": {
+            "element": "Servings per pack",
+            "action": "update",
+            "reason": "Servings per pack ('{match}') were based on the old {old} pack; at {new} the count changes. PackPilot does not calculate this for you.",
+            "question": "servings",
+            "review": true
+          }
         },
         {
-          "id": "pack_size_wording", "label": "Pack-size wording (family size, sharing pack, etc.)", "kind": "regex",
+          "id": "pack_size_wording",
+          "label": "Pack-size wording (family size, sharing pack, etc.)",
+          "kind": "regex",
           "pattern": "\\b(?:family|sharing|value|big|large|jumbo|mega|bumper|mini|snack)[- ]?(?:size|pack|bag|box)\\b",
-          "row": {"element": "Pack-size wording", "action": "update",
-                  "reason": "'{match}' describes the pack size, which changes from {old} to {new}.",
-                  "question": "pack_wording", "review": false}
+          "row": {
+            "element": "Pack-size wording",
+            "action": "update",
+            "reason": "'{match}' describes the pack size, which changes from {old} to {new}.",
+            "question": "pack_wording",
+            "review": false
+          }
         },
         {
-          "id": "nutrition_columns", "label": "Per-100 g vs per-serving vs per-pack nutrition columns", "kind": "nutrition_columns",
+          "id": "nutrition_columns",
+          "label": "Per-100 g vs per-serving vs per-pack nutrition columns",
+          "kind": "nutrition_columns",
           "per_pack_pattern": "\\bper\\s+(?:pack|bag|box)\\b|\\bper\\s+{old_number}\\s?g\\b",
           "columns_pattern": "per\\s*100\\s*(?:g|ml)|per\\s+\\d+(?:[.,]\\d+)?\\s?g\\b(?:\\s+(?:serving|portion|bowl))?|per\\s+(?:serving|portion)"
         }
@@ -49,29 +116,75 @@
       "trigger": "sweetener",
       "label": "Sweetener change",
       "checks": [
-        {"id": "ingredients_wording", "label": "Ingredients list wording and order", "kind": "direct_occurrences"},
         {
-          "id": "ingredient_percentage", "label": "Declared percentage of the old ingredient", "kind": "regex",
-          "pattern": "{old_term_re}\\s*(\\(\\s*\\d+(?:[.,]\\d+)?\\s*%\\s*\\))", "scope_roles": ["ingredients"],
-          "row": {"element": "Declared % of {new_term}", "action": "update",
-                  "reason": "'{old_term}' is declared with a percentage ({match}). {new_term} will need its own declared percentage, which is not in the email.",
-                  "question": "quid", "review": true}
+          "id": "ingredients_wording",
+          "label": "Ingredients list wording and order",
+          "kind": "direct_occurrences"
         },
         {
-          "id": "claims_mentioning_old", "label": "Claims / descriptors mentioning the old ingredient", "kind": "old_term",
-          "exclude_roles": ["ingredients", "nutrition"],
-          "row": {"element": "Copy mentioning '{old_term}'", "action": "update",
-                  "reason": "This copy mentions '{old_term}', which is being replaced by {new_term} in the recipe.",
-                  "question": "old_term_copy", "review": true, "per_element": true}
+          "id": "ingredient_percentage",
+          "label": "Declared percentage of the old ingredient",
+          "kind": "regex",
+          "pattern": "{old_term_re}\\s*(\\(\\s*\\d+(?:[.,]\\d+)?\\s*%\\s*\\))",
+          "scope_roles": [
+            "ingredients"
+          ],
+          "row": {
+            "element": "Declared % of {new_term}",
+            "action": "update",
+            "reason": "'{old_term}' is declared with a percentage ({match}). {new_term} will need its own declared percentage, which is not in the email.",
+            "question": "quid",
+            "review": true
+          }
         },
-        {"id": "allergen_statement", "label": "Allergen / 'contains' statement", "kind": "old_term_in_roles", "scope_roles": ["allergen"]},
-        {"id": "imagery", "label": "Imagery related to the old ingredient (e.g. bees)", "kind": "imagery",
-         "row": {"element": "Imagery related to '{old_term}'", "action": "update",
-                 "reason": "The artwork shows {desc}, which relates to '{old_term}' that is no longer in the recipe.",
-                 "question": "imagery", "review": false}},
-        {"id": "diet_claims", "label": "Vegan / vegetarian claims", "kind": "diet_claim",
-         "pattern": "\\bvegans?\\b|\\bvegetarians?\\b|\\bplant[- ]based\\b"},
-        {"id": "nutrition_panel", "label": "Nutrition panel", "kind": "nutrition_panel"}
+        {
+          "id": "claims_mentioning_old",
+          "label": "Claims / descriptors mentioning the old ingredient",
+          "kind": "old_term",
+          "exclude_roles": [
+            "ingredients",
+            "nutrition"
+          ],
+          "row": {
+            "element": "Copy mentioning '{old_term}'",
+            "action": "update",
+            "reason": "This copy mentions '{old_term}', which is being replaced by {new_term} in the recipe.",
+            "question": "old_term_copy",
+            "review": true,
+            "per_element": true
+          }
+        },
+        {
+          "id": "allergen_statement",
+          "label": "Allergen / 'contains' statement",
+          "kind": "old_term_in_roles",
+          "scope_roles": [
+            "allergen"
+          ]
+        },
+        {
+          "id": "imagery",
+          "label": "Imagery related to the old ingredient (e.g. bees)",
+          "kind": "imagery",
+          "row": {
+            "element": "Imagery related to '{old_term}'",
+            "action": "update",
+            "reason": "The artwork shows {desc}, which relates to '{old_term}' that is no longer in the recipe.",
+            "question": "imagery",
+            "review": false
+          }
+        },
+        {
+          "id": "diet_claims",
+          "label": "Vegan / vegetarian claims",
+          "kind": "diet_claim",
+          "pattern": "\\bvegans?\\b|\\bvegetarians?\\b|\\bplant[- ]based\\b"
+        },
+        {
+          "id": "nutrition_panel",
+          "label": "Nutrition panel",
+          "kind": "nutrition_panel"
+        }
       ]
     },
     {
@@ -79,19 +192,71 @@
       "trigger": "oil",
       "label": "Oil change",
       "item_pattern": "\\b((?:[A-Za-z]+[- ])?[A-Za-z]+\\s+oils?)\\b",
-      "item_stopwords": ["in", "with", "of", "and", "or", "no", "the", "added", "contains", "may", "palm-free"],
-      "item_sources": ["rapeseed", "canola", "sunflower", "olive", "palm", "coconut", "soybean", "soya", "soy", "corn", "maize",
-                       "peanut", "groundnut", "safflower", "cottonseed", "rice bran", "sesame", "avocado", "linseed", "flaxseed", "hemp"],
+      "item_stopwords": [
+        "in",
+        "with",
+        "of",
+        "and",
+        "or",
+        "no",
+        "the",
+        "added",
+        "contains",
+        "may",
+        "palm-free"
+      ],
+      "item_sources": [
+        "rapeseed",
+        "canola",
+        "sunflower",
+        "olive",
+        "palm",
+        "coconut",
+        "soybean",
+        "soya",
+        "soy",
+        "corn",
+        "maize",
+        "peanut",
+        "groundnut",
+        "safflower",
+        "cottonseed",
+        "rice bran",
+        "sesame",
+        "avocado",
+        "linseed",
+        "flaxseed",
+        "hemp"
+      ],
       "checks": [
-        {"id": "oils_listed", "label": "Oils named on the artwork (\"X only\" check)", "kind": "items"},
         {
-          "id": "oil_claims", "label": "'Oil' mentioned in claims or other copy", "kind": "regex",
-          "pattern": "\\boils?\\b", "exclude_roles": ["ingredients", "nutrition"],
-          "row": {"element": "Copy mentioning oil", "action": "update",
-                  "reason": "This copy mentions oil; the recipe now uses {new} only.",
-                  "question": "oil_copy", "review": true, "per_element": true}
+          "id": "oils_listed",
+          "label": "Oils named on the artwork (\"X only\" check)",
+          "kind": "items"
         },
-        {"id": "nutrition_panel", "label": "Nutrition panel", "kind": "nutrition_panel"}
+        {
+          "id": "oil_claims",
+          "label": "'Oil' mentioned in claims or other copy",
+          "kind": "regex",
+          "pattern": "\\boils?\\b",
+          "exclude_roles": [
+            "ingredients",
+            "nutrition"
+          ],
+          "row": {
+            "element": "Copy mentioning oil",
+            "action": "update",
+            "reason": "This copy mentions oil; the recipe now uses {new} only.",
+            "question": "oil_copy",
+            "review": true,
+            "per_element": true
+          }
+        },
+        {
+          "id": "nutrition_panel",
+          "label": "Nutrition panel",
+          "kind": "nutrition_panel"
+        }
       ]
     },
     {
@@ -99,9 +264,21 @@
       "trigger": "tagline",
       "label": "Tagline change",
       "checks": [
-        {"id": "repeats", "label": "Old line printed more than once", "kind": "direct_occurrences"},
-        {"id": "quote_exact", "label": "Email quote matches the artwork exactly", "kind": "quote_exact"},
-        {"id": "fit", "label": "New copy fits the old line's space, size and style", "kind": "fit"}
+        {
+          "id": "repeats",
+          "label": "Old line printed more than once",
+          "kind": "direct_occurrences"
+        },
+        {
+          "id": "quote_exact",
+          "label": "Email quote matches the artwork exactly",
+          "kind": "quote_exact"
+        },
+        {
+          "id": "fit",
+          "label": "New copy fits the old line's space, size and style",
+          "kind": "fit"
+        }
       ]
     },
     {
@@ -109,133 +286,276 @@
       "trigger": "barcode",
       "label": "Barcode",
       "checks": [
-        {"id": "digits", "label": "Digits under the bars", "kind": "barcode_digits"},
-        {"id": "quiet_zone", "label": "Quiet zone (clear margin) around the barcode", "kind": "barcode_quiet_zone"},
         {
-          "id": "scan_text", "label": "'Scan me' style text", "kind": "regex", "pattern": "\\bscan\\b",
-          "row": {"element": "Scan prompt text", "action": "update",
-                  "reason": "'{match}' points to the barcode, which will be left empty for now.",
-                  "question": "scan_text", "review": false}
+          "id": "digits",
+          "label": "Digits under the bars",
+          "kind": "barcode_digits"
+        },
+        {
+          "id": "quiet_zone",
+          "label": "Quiet zone (clear margin) around the barcode",
+          "kind": "barcode_quiet_zone"
+        },
+        {
+          "id": "scan_text",
+          "label": "'Scan me' style text",
+          "kind": "regex",
+          "pattern": "\\bscan\\b",
+          "row": {
+            "element": "Scan prompt text",
+            "action": "update",
+            "reason": "'{match}' points to the barcode, which will be left empty for now.",
+            "question": "scan_text",
+            "review": false
+          }
         }
       ]
     }
   ],
   "questions": {
     "nutrition": {
-      "text": "Please provide the new nutrition values for the changed recipe (every row and column of the table).",
+      "text": "New nutrition values?",
       "why_needed": "{why}. PackPilot never invents nutrition data, so the table stays TBC until you supply the values.",
       "input_type": "text",
       "review": true
     },
     "servings": {
-      "text": "How many servings per pack should the {new} pack state? (artwork currently says '{match}')",
+      "text": "Servings per pack at {new}? (now '{match}')",
       "why_needed": "The servings statement was based on the old {old} pack size and is not in the email.",
       "input_type": "choice",
       "choices": [
-        {"label": "{calc_servings_label}", "effect": {"type": "set", "value": "{calc_servings_value}"}, "requires": "calc_servings_value"},
-        {"label": "Remove the servings statement", "effect": {"type": "remove"}},
-        {"label": "Leave as is", "effect": {"type": "keep"}}
+        {
+          "label": "{calc_servings_label}",
+          "effect": {
+            "type": "set",
+            "value": "{calc_servings_value}"
+          },
+          "requires": "calc_servings_value"
+        },
+        {
+          "label": "Remove it",
+          "effect": {
+            "type": "remove"
+          }
+        },
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        }
       ],
       "review": true
     },
     "imperial": {
-      "text": "The artwork shows '{match}' next to the weight. Should the oz equivalent be updated or removed?",
+      "text": "'{match}' is the old weight in oz. Update it?",
       "why_needed": "The email only gives the metric weight ({new}); '{match}' is the equivalent of the old {old}.",
       "input_type": "choice",
       "choices": [
-        {"label": "Update to {calc_oz} (calculated from {new})", "effect": {"type": "set", "value": "{calc_oz}"}, "requires": "calc_oz"},
-        {"label": "Remove it", "effect": {"type": "remove"}},
-        {"label": "Leave as is", "effect": {"type": "keep"}}
+        {
+          "label": "Update to {calc_oz}",
+          "effect": {
+            "type": "set",
+            "value": "{calc_oz}"
+          },
+          "requires": "calc_oz"
+        },
+        {
+          "label": "Remove it",
+          "effect": {
+            "type": "remove"
+          }
+        },
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        }
       ],
       "review": true
     },
     "pack_wording": {
-      "text": "Should the pack-size wording '{match}' stay on the {new} pack?",
+      "text": "Keep '{match}' on the {new} pack?",
       "why_needed": "Pack-size wording may no longer be accurate after the weight change, and the email doesn't say.",
       "input_type": "choice",
       "choices": [
-        {"label": "Leave as is", "effect": {"type": "keep"}},
-        {"label": "Remove it", "effect": {"type": "remove"}}
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        },
+        {
+          "label": "Remove it",
+          "effect": {
+            "type": "remove"
+          }
+        }
       ]
     },
     "quid": {
-      "text": "What percentage of {new_term} should be declared in the ingredients list? (artwork shows '{old_term} {match}')",
+      "text": "Declared % of {new_term}? (was {match})",
       "why_needed": "The old ingredient is declared with a percentage. The new one needs its own figure, and PackPilot will not guess it.",
       "input_type": "text",
       "answer_format": "({answer})",
       "review": true
     },
     "old_term_copy": {
-      "text": "'{match_element}' mentions '{old_term}'. What should happen to this copy now that {new_term} replaces {old_term}?",
+      "text": "'{match_element}' mentions {old_term}. Change it?",
       "why_needed": "The email doesn't mention this copy, but it would be untrue once {old_term} is removed from the recipe.",
       "input_type": "choice",
       "choices": [
-        {"label": "Replace '{old_term}' with '{new_term}' in this copy", "effect": {"type": "substitute"}},
-        {"label": "Remove the mention of '{old_term}'", "effect": {"type": "remove"}},
-        {"label": "Leave as is", "effect": {"type": "keep"}}
+        {
+          "label": "Swap to {new_term}",
+          "effect": {
+            "type": "substitute"
+          }
+        },
+        {
+          "label": "Remove '{old_term}'",
+          "effect": {
+            "type": "remove"
+          }
+        },
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        }
       ],
       "review": true
     },
     "imagery": {
-      "text": "The artwork shows {desc}. What should happen to it now that {old_term} is out of the recipe?",
+      "text": "Image shows {desc}. Keep it?",
       "why_needed": "Imagery that suggests {old_term} could mislead once the ingredient is removed.",
       "input_type": "choice",
       "choices": [
-        {"label": "Remove it", "effect": {"type": "remove"}},
-        {"label": "Leave as is", "effect": {"type": "keep"}}
+        {
+          "label": "Remove it",
+          "effect": {
+            "type": "remove"
+          }
+        },
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        }
       ]
     },
     "vegan_add": {
-      "text": "The recipe no longer contains {old_term}. Do you want to add a vegan claim?",
+      "text": "Add a vegan claim?",
       "why_needed": "{old_term} is animal-derived and is being removed, so a vegan claim may become possible. Only you (and regulatory) can decide; PackPilot never claims compliance.",
       "input_type": "choice",
       "choices": [
-        {"label": "No, don't add a vegan claim", "effect": {"type": "keep"}},
-        {"label": "Yes, add a vegan claim (wording and sign-off from regulatory)", "effect": {"type": "set", "value": "Add a vegan claim; wording to be supplied after regulatory sign-off"}}
+        {
+          "label": "No",
+          "effect": {
+            "type": "keep"
+          }
+        },
+        {
+          "label": "Yes (needs sign-off)",
+          "effect": {
+            "type": "set",
+            "value": "Add a vegan claim; wording to be supplied after regulatory sign-off"
+          }
+        }
       ],
       "review": true
     },
     "diet_claim_existing": {
-      "text": "The artwork says '{match}'. With {old_term} replaced by {new_term}, should this claim change?",
+      "text": "Keep the claim '{match}'?",
       "why_needed": "Diet claims depend on the full recipe, which is changing. PackPilot never claims compliance.",
       "input_type": "choice",
       "choices": [
-        {"label": "Leave as is", "effect": {"type": "keep"}},
-        {"label": "Change to a vegan claim (wording and sign-off from regulatory)", "effect": {"type": "set", "value": "Vegan claim; wording to be supplied after regulatory sign-off"}},
-        {"label": "Remove the claim", "effect": {"type": "remove"}}
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        },
+        {
+          "label": "Change to vegan (needs sign-off)",
+          "effect": {
+            "type": "set",
+            "value": "Vegan claim; wording to be supplied after regulatory sign-off"
+          }
+        },
+        {
+          "label": "Remove the claim",
+          "effect": {
+            "type": "remove"
+          }
+        }
       ],
       "review": true
     },
     "oil_copy": {
-      "text": "'{match_element}' mentions oil. Is it still correct with {new} only?",
+      "text": "'{match_element}' mentions oil. Still right?",
       "why_needed": "The email changes the oil but doesn't say whether copy about oil is affected.",
       "input_type": "choice",
       "choices": [
-        {"label": "Leave as is", "effect": {"type": "keep"}},
-        {"label": "Remove it", "effect": {"type": "remove"}}
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        },
+        {
+          "label": "Remove it",
+          "effect": {
+            "type": "remove"
+          }
+        }
       ],
       "review": true
     },
     "tagline_style": {
-      "text": "How should the new line '{new}' be set on the artwork?",
+      "text": "How to set the new line?",
       "why_needed": "The email gives the new words but not where or how they appear. {fit}",
       "input_type": "choice",
       "choices": [
-        {"label": "Same position, font, size and colour as the old line", "effect": {"type": "note", "note": "Set in the same position, font, size and colour as the old line."}},
-        {"label": "Same position and style; designer may reduce size or wrap to two lines to fit", "effect": {"type": "note", "note": "Same position and style; designer may reduce size or wrap to fit."}}
+        {
+          "label": "Same as the old line",
+          "effect": {
+            "type": "note",
+            "note": "Set in the same position, font, size and colour as the old line."
+          }
+        },
+        {
+          "label": "Same place, may shrink to fit",
+          "effect": {
+            "type": "note",
+            "note": "Same position and style; designer may reduce size or wrap to fit."
+          }
+        }
       ]
     },
     "scan_text": {
-      "text": "'{match}' refers to the barcode, which will be empty. What should happen to it?",
+      "text": "Keep '{match}' while the barcode is empty?",
       "why_needed": "The barcode area is being left empty until GS1 supplies the new code.",
       "input_type": "choice",
       "choices": [
-        {"label": "Leave as is", "effect": {"type": "keep"}},
-        {"label": "Remove it", "effect": {"type": "remove"}}
+        {
+          "label": "Leave as is",
+          "effect": {
+            "type": "keep"
+          }
+        },
+        {
+          "label": "Remove it",
+          "effect": {
+            "type": "remove"
+          }
+        }
       ]
     },
     "placement": {
-      "text": "Where should '{new}' be placed on the artwork?",
+      "text": "Where should '{new}' go?",
       "why_needed": "The email asks for new copy but doesn't say where it goes, and there is no existing element to replace.",
       "input_type": "text",
       "answer_note": "Placement: {answer}"

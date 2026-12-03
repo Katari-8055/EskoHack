@@ -1,7 +1,7 @@
 {
- "id": "292ab443-4251-4122-b8d1-caf902619522",
- "created_at": "2026-12-02T18:04:55+00:00",
- "updated_at": "2026-12-02T18:05:01+00:00",
+ "id": "7524e7c7-975b-46d5-8782-ca61cf54f1b7",
+ "created_at": "2026-12-03T12:55:26+00:00",
+ "updated_at": "2026-12-03T12:55:31+00:00",
  "state": "NEEDS_INPUT",
  "demo": false,
  "product_name": "Granola Berry Crunch",
@@ -49,7 +49,7 @@
    "name": "Detect conflicts",
    "key": "conflicts",
    "status": "done",
-   "detail": "1 conflicts: Email says 'sunflower oil only', but the artwork lists a blend of Rapeseed + Sunflower"
+   "detail": "1 conflicts: Email: 'sunflower oil only'. Pack: Rapeseed + Sunflower"
   },
   {
    "name": "Prepare follow-up questions",
@@ -4783,13 +4783,13 @@
   {
    "id": "C1",
    "kind": "exclusive_extra",
-   "title": "Email says 'sunflower oil only', but the artwork lists a blend of Rapeseed + Sunflower",
+   "title": "Email: 'sunflower oil only'. Pack: Rapeseed + Sunflower",
    "email_claim": "\"sunflower oil only\" (S2)",
-   "artwork_finding": "Printed: a blend: 'Vegetable Oil (Rapeseed and Sunflower in varying proportions)' (Back panel, middle-left, in the ingredients list (lines 8–13)). Not 'sunflower oil' alone: also 'Rapeseed'.",
+   "artwork_finding": "Printed: 'Vegetable Oil (Rapeseed and Sunflower in varying proportions)'",
    "options": [
     {
      "id": "o1",
-     "label": "Use 'Sunflower Oil' only: remove 'Rapeseed'",
+     "label": "Use 'Sunflower Oil' only",
      "resolves_to": "Replace 'Vegetable Oil (Rapeseed and Sunflower in varying proportions)' with 'Sunflower Oil'",
      "effects": [
       {
@@ -4806,7 +4806,7 @@
     },
     {
      "id": "o2",
-     "label": "Keep 'Rapeseed': the email is wrong about 'only'",
+     "label": "Keep 'Rapeseed' too",
      "resolves_to": "Oils stay as printed; reject this row",
      "effects": [
       {
@@ -4841,16 +4841,16 @@
   {
    "id": "Q1",
    "kind": "servings",
-   "text": "How many servings per pack should the 600 g pack state? (artwork currently says '8 servings')",
+   "text": "Servings per pack at 600 g? (now '8 servings')",
    "why_needed": "The servings statement was based on the old 480 g pack size and is not in the email.",
    "input_type": "choice",
    "choices": [
-    "Remove the servings statement",
+    "Remove it",
     "Leave as is"
    ],
    "choice_effects": [
     {
-     "label": "Remove the servings statement",
+     "label": "Remove it",
      "effects": [
       {
        "row_id": "R6",
@@ -4890,7 +4890,7 @@
   {
    "id": "Q2",
    "kind": "nutrition",
-   "text": "Please provide the new nutrition values for the changed recipe (every row and column of the table).",
+   "text": "New nutrition values?",
    "why_needed": "The recipe changes (Use sunflower oil only (oil)), so the nutrition values will change; the recipe changes (replace honey with date syrup), so the nutrition values will change. PackPilot never invents nutrition data, so the table stays TBC until you supply the values.",
    "input_type": "text",
    "choices": null,
@@ -4905,7 +4905,7 @@
   {
    "id": "Q3",
    "kind": "quid",
-   "text": "What percentage of date syrup should be declared in the ingredients list? (artwork shows 'honey (1%)')",
+   "text": "Declared % of date syrup? (was (1%))",
    "why_needed": "The old ingredient is declared with a percentage. The new one needs its own figure, and PackPilot will not guess it.",
    "input_type": "text",
    "choices": null,
@@ -4920,16 +4920,16 @@
   {
    "id": "Q4",
    "kind": "tagline_style",
-   "text": "How should the new line 'Berry good mornings start with a splash of crunch' be set on the artwork?",
+   "text": "How to set the new line?",
    "why_needed": "The email gives the new words but not where or how they appear. New copy is 49 characters vs 49; it should fit the same space at 13.7 pt.",
    "input_type": "choice",
    "choices": [
-    "Same position, font, size and colour as the old line",
-    "Same position and style; designer may reduce size or wrap to two lines to fit"
+    "Same as the old line",
+    "Same place, may shrink to fit"
    ],
    "choice_effects": [
     {
-     "label": "Same position, font, size and colour as the old line",
+     "label": "Same as the old line",
      "effects": [
       {
        "row_id": "R4",
@@ -4944,7 +4944,7 @@
      ]
     },
     {
-     "label": "Same position and style; designer may reduce size or wrap to two lines to fit",
+     "label": "Same place, may shrink to fit",
      "effects": [
       {
        "row_id": "R4",
@@ -6094,17 +6094,17 @@
  ],
  "event_log": [
   {
-   "ts": "2026-12-02T18:04:55+00:00",
+   "ts": "2026-12-03T12:55:26+00:00",
    "kind": "pipeline",
    "message": "Analysis started without Gemini (GEMINI_API_KEY is not set)"
   },
   {
-   "ts": "2026-12-02T18:05:01+00:00",
+   "ts": "2026-12-03T12:55:31+00:00",
    "kind": "pipeline",
-   "message": "Analysis finished in 5.9s; state NEEDS_INPUT"
+   "message": "Analysis finished in 5.7s; state NEEDS_INPUT"
   },
   {
-   "ts": "2026-12-02T18:05:01+00:00",
+   "ts": "2026-12-03T12:55:32+00:00",
    "kind": "fixture",
    "message": "Recorded from a real run on DancingFish_Granola_Berry_US_Carton.pdf (Gemini off)"
   }

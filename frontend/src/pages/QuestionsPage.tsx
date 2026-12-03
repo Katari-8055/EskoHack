@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, FileImage, GitCompareArrows, Mail, MessageCircleQuestion, Pencil, ShieldAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileImage, GitCompareArrows, Info, Mail, MessageCircleQuestion, Pencil, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api/client";
-import { EmptyState, PageHeader, Spinner } from "../components/ui";
+import { EmptyState, Spinner } from "../components/ui";
 import { useApp } from "../store/useApp";
 import type { Conflict, Project, Question } from "../types";
 
@@ -57,22 +57,20 @@ function ConflictCard({ c, project }: { c: Conflict; project: Project }) {
   }
 
   return (
-    <article className={`card p-5 ${c.resolution ? "" : "ring-1 ring-amber/40"}`} aria-labelledby={`${c.id}-t`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`chip ${c.resolution ? "bg-ok-50 text-ok-700 border-ok/20" : "bg-amber-50 text-amber-700 border-amber/40"}`}>
-          {c.resolution ? <CheckCircle2 size={12} /> : <GitCompareArrows size={12} />} {c.id} · {c.resolution ? "Resolved" : "Conflict: choose one"}
-        </span>
-        <h3 id={`${c.id}-t`} className="font-semibold">{c.title}</h3>
-        {c.related_row_ids.length > 0 && <span className="ml-auto text-xs text-ink-muted tnum">Affects {c.related_row_ids.join(", ")}</span>}
+    <article className={`card p-4 ${c.resolution ? "" : "ring-1 ring-amber/40"}`} aria-labelledby={`${c.id}-t`}>
+      <div className="flex items-start gap-2">
+        {c.resolution ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-ok" aria-label="Resolved" />
+          : <GitCompareArrows size={18} className="mt-0.5 shrink-0 text-amber" aria-label="Conflict" />}
+        <h3 id={`${c.id}-t`} className="font-semibold leading-snug">{c.title}</h3>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <div className="rounded-xl border border-hair bg-canvas p-3">
-          <p className="label flex items-center gap-1.5"><Mail size={12} /> Email says</p>
-          <p className="mt-1 text-sm break-words">{c.email_claim}</p>
+        <div className="rounded-lg border border-hair bg-canvas px-3 py-2" title={c.email_claim}>
+          <p className="label flex items-center gap-1.5"><Mail size={12} /> Email</p>
+          <p className="mt-0.5 line-clamp-2 text-sm break-words">{c.email_claim}</p>
         </div>
-        <div className="rounded-xl border border-amber/30 bg-amber-50/60 p-3">
-          <p className="label flex items-center gap-1.5 text-amber-700"><FileImage size={12} /> Artwork shows</p>
-          <p className="mt-1 text-sm break-words">{c.artwork_finding}</p>
+        <div className="rounded-lg border border-amber/30 bg-amber-50/60 px-3 py-2" title={c.artwork_finding}>
+          <p className="label flex items-center gap-1.5 text-amber-700"><FileImage size={12} /> Pack</p>
+          <p className="mt-0.5 line-clamp-2 text-sm break-words">{c.artwork_finding}</p>
         </div>
       </div>
 
@@ -87,7 +85,7 @@ function ConflictCard({ c, project }: { c: Conflict; project: Project }) {
           {c.options.map((o) =>
             o.id === "custom" ? (
               <button key={o.id} className="btn-ghost btn-sm" onClick={() => setShowCustom((v) => !v)} aria-expanded={showCustom}>
-                <Pencil size={12} /> {o.label}
+                <Pencil size={12} /> Other
               </button>
             ) : (
               <button
@@ -116,7 +114,7 @@ function ConflictCard({ c, project }: { c: Conflict; project: Project }) {
             }}
           >
             <label className="sr-only" htmlFor={`${c.id}-custom`}>Your resolution</label>
-            <input id={`${c.id}-custom`} className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Tell the designer what to do…" />
+            <input id={`${c.id}-custom`} className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="What should happen?" />
             <button className="btn-teal" disabled={!custom.trim() || busy !== null}>Save</button>
           </motion.form>
         )}
@@ -152,18 +150,14 @@ function QuestionCard({ q, project }: { q: Question; project: Project }) {
   }
 
   return (
-    <article className={`card p-5 ${q.answer ? "" : "ring-1 ring-teal/25"}`} aria-labelledby={`${q.id}-t`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`chip ${q.answer ? "bg-ok-50 text-ok-700 border-ok/20" : "bg-teal-50 text-teal-700 border-teal/20"}`}>
-          {q.answer ? <CheckCircle2 size={12} /> : <MessageCircleQuestion size={12} />} {q.id}
-        </span>
-        {q.needs_human_review && (
-          <span className="chip bg-amber-50 text-amber-700 border-amber/40"><ShieldAlert size={11} /> Needs sign-off</span>
-        )}
-        <span className="ml-auto text-xs text-ink-muted tnum">Rows {q.related_row_ids.join(", ")}</span>
+    <article className={`card p-4 ${q.answer ? "" : "ring-1 ring-teal/25"}`} aria-labelledby={`${q.id}-t`}>
+      <div className="flex items-start gap-2">
+        {q.answer ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-ok" aria-label="Answered" />
+          : <MessageCircleQuestion size={18} className="mt-0.5 shrink-0 text-teal" aria-label="Question" />}
+        <h3 id={`${q.id}-t`} className="min-w-0 flex-1 font-semibold leading-snug">{q.text}</h3>
+        {q.needs_human_review && <span title="Legal text. Needs specialist approval." aria-label="Needs sign-off"><ShieldAlert size={16} className="mt-0.5 text-amber" /></span>}
+        <span title={q.why_needed} aria-label={`Why: ${q.why_needed}`}><Info size={16} className="mt-0.5 text-ink-muted" /></span>
       </div>
-      <h3 id={`${q.id}-t`} className="mt-2 font-semibold leading-snug">{q.text}</h3>
-      <p className="mt-1 text-xs text-ink-muted"><span className="font-semibold text-ink-soft">Why we ask:</span> {q.why_needed}</p>
 
       {q.answer && !editing ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-ok-50 px-3 py-2 text-sm text-ok-700">
@@ -186,7 +180,7 @@ function QuestionCard({ q, project }: { q: Question; project: Project }) {
                 </button>
               ))}
               <button className="btn-sm btn rounded-full border border-dashed border-hair bg-white text-ink-muted hover:text-ink" onClick={() => setShowOther((v) => !v)} aria-expanded={showOther}>
-                <Pencil size={12} /> Something else
+                <Pencil size={12} /> Other
               </button>
             </div>
           )}
@@ -201,12 +195,12 @@ function QuestionCard({ q, project }: { q: Question; project: Project }) {
               <label className="sr-only" htmlFor={`${q.id}-a`}>Answer to {q.id}</label>
               {q.kind === "nutrition" ? (
                 <textarea id={`${q.id}-a`} className="input min-h-[90px]" value={text} onChange={(e) => setText(e.target.value)}
-                  placeholder="e.g. Per 100g: Energy 1850kJ/440kcal, Fat 14.0g, of which saturates 1.6g, … Per 45g serving: …" />
+                  placeholder="e.g. Energy 1850kJ, Fat 14g, Sugars 16g…" />
               ) : (
-                <input id={`${q.id}-a`} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type your answer…" />
+                <input id={`${q.id}-a`} className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" />
               )}
               <button className="btn-teal shrink-0" disabled={!text.trim() || busy !== null}>
-                {busy && <Spinner size={14} />} Save answer
+                {busy && <Spinner size={14} />} Save
               </button>
             </form>
           )}
@@ -225,42 +219,33 @@ export default function QuestionsPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
-      <PageHeader
-        eyebrow="Step 3 of 5 · Answer questions"
-        title="A few things only you can decide"
-        sub="PackPilot never guesses product facts or silently picks between the email and the artwork. Your answers flow straight into the affected rows."
-        right={
-          <button className="btn-primary" onClick={() => go("review")}>
-            Next: Review &amp; approve <ArrowRight size={16} />
-          </button>
-        }
-      />
-      <div className="card mb-6 p-4">
-        <div className="flex items-center justify-between text-sm">
-          <p className="font-semibold tnum">{done} of {total} resolved</p>
-          <p className="text-xs text-ink-muted">{total - done > 0 ? `${total - done} still blocking export` : "Nothing blocking from here"}</p>
+      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <h1 className="text-2xl font-semibold sm:text-3xl">Questions</h1>
+        <div className="flex items-center gap-2" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+          <div className="h-2 w-32 overflow-hidden rounded-full bg-hair">
+            <motion.div className="h-full rounded-full bg-teal" initial={false} animate={{ width: `${total ? (done / total) * 100 : 100}%` }} />
+          </div>
+          <span className="text-xs font-semibold tnum text-ink-soft">{done}/{total} done</span>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-hair" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-          <motion.div className="h-full rounded-full bg-teal" initial={false} animate={{ width: `${total ? (done / total) * 100 : 100}%` }} />
-        </div>
+        <button className="btn-primary ml-auto" onClick={() => go("review")}>Review <ArrowRight size={16} /></button>
       </div>
 
       {total === 0 && (
         <div className="card">
-          <EmptyState icon={<CheckCircle2 size={22} />} title="No questions or conflicts" body="The email and the artwork agree, and nothing is missing." />
+          <EmptyState icon={<CheckCircle2 size={22} />} title="Nothing to answer" />
         </div>
       )}
 
       {project.conflicts.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 text-lg font-semibold">Conflicts between the email and the artwork</h2>
-          <div className="space-y-4">{project.conflicts.map((c) => <ConflictCard key={c.id} c={c} project={project} />)}</div>
+          <h2 className="mb-3 font-semibold">Conflicts</h2>
+          <div className="space-y-3">{project.conflicts.map((c) => <ConflictCard key={c.id} c={c} project={project} />)}</div>
         </section>
       )}
       {project.questions.length > 0 && (
         <section>
-          <h2 className="mb-3 text-lg font-semibold">Missing information</h2>
-          <div className="space-y-4">{project.questions.map((q) => <QuestionCard key={q.id} q={q} project={project} />)}</div>
+          <h2 className="mb-3 font-semibold">Missing info</h2>
+          <div className="space-y-3">{project.questions.map((q) => <QuestionCard key={q.id} q={q} project={project} />)}</div>
         </section>
       )}
     </div>

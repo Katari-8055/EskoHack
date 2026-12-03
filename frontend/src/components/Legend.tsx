@@ -16,7 +16,7 @@ export function Swatch({ cat, uncertain = false }: { cat: Category; uncertain?: 
   return (
     <span
       aria-hidden
-      className={`inline-block h-3.5 w-5 shrink-0 rounded-[3px] ${cat === "protect" || uncertain ? "border-[1.5px] border-dashed" : "border-2"}`}
+      className={`inline-block h-3.5 w-5 shrink-0 rounded-[3px] ${cat === "protect" ? "border-2 border-dashed" : uncertain ? "border-[1.5px] border-dashed" : "border-2"}`}
       style={style}
     />
   );
@@ -29,7 +29,7 @@ export function LegendExplainer({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`grid gap-5 ${compact ? "" : "sm:grid-cols-3"}`}>
       <section>
-        <p className="label mb-2">What happens to it</p>
+        <p className="label mb-2">On the artwork</p>
         <ul className="space-y-2">
           {VIEWER_ITEMS.map((k) => {
             const m = CATEGORY[k];
@@ -43,7 +43,7 @@ export function LegendExplainer({ compact = false }: { compact?: boolean }) {
         </ul>
       </section>
       <section>
-        <p className="label mb-2">Needs attention (always amber)</p>
+        <p className="label mb-2">Amber = check this</p>
         <ul className="space-y-2">
           {Object.values(ATTENTION).map((a) => (
             <li key={a.key} className="flex items-start gap-2.5 text-sm">
@@ -53,12 +53,12 @@ export function LegendExplainer({ compact = false }: { compact?: boolean }) {
           ))}
           <li className="flex items-start gap-2.5 text-sm">
             <span className="mt-1"><Swatch cat="change" uncertain /></span>
-            <span className="text-ink-muted">A dashed amber outline on the artwork means the box is approximate.</span>
+            <span className="text-ink-muted">Dashed amber = estimated box</span>
           </li>
         </ul>
       </section>
       <section>
-        <p className="label mb-2">Your decision</p>
+        <p className="label mb-2">Status</p>
         <ul className="space-y-2">
           {(["pending", "verify", "approved", "edited", "rejected"] as const).map((k) => {
             const s = STATUS[k];
@@ -112,16 +112,16 @@ export function LegendBar({
         );
       })}
       <span className="mx-0.5 h-4 w-px bg-hair" aria-hidden />
-      <span className="flex items-center gap-1.5 px-1 text-[11.5px] text-ink-soft" title="Amber marks something you need to check or answer.">
+      <span className="flex items-center gap-1.5 px-1 text-[11.5px] text-ink-soft" title="Amber = needs your attention">
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: ATTENTION_HEX }} aria-hidden />
-        Needs attention
+        Check
       </span>
       <button
         onClick={() => setHelp((v) => !v)}
         aria-expanded={help}
         className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold text-teal-700 hover:bg-teal-50"
       >
-        <HelpCircle size={13} /> What do the colours mean?
+        <HelpCircle size={13} /> Key
       </button>
       {createPortal(
         <AnimatePresence>
@@ -143,7 +143,7 @@ export function LegendBar({
                 className="mx-auto max-h-[75vh] w-full max-w-[880px] overflow-y-auto rounded-2xl border border-hair bg-white p-5 shadow-lift"
               >
                 <div className="mb-3 flex items-center justify-between">
-                  <p className="font-semibold">How to read the review</p>
+                  <p className="font-semibold">Key</p>
                   <button onClick={() => setHelp(false)} className="rounded p-1 text-ink-muted hover:text-ink" aria-label="Close"><X size={15} /></button>
                 </div>
                 <LegendExplainer />

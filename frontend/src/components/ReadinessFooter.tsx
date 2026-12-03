@@ -14,7 +14,7 @@ export function useFinalize(project: Project) {
     try {
       const p = await api.finalize(project.id);
       setProject(p);
-      toast({ kind: "success", title: "Revision brief generated", body: "Download the PDF for your design agency." });
+      toast({ kind: "success", title: "Brief ready" });
       go("export");
     } catch (e) {
       const err = e as ApiError;
@@ -31,8 +31,8 @@ export default function ReadinessFooter({ project }: { project: Project }) {
   const r = project.readiness;
   const items = [
     { ok: r.questions_answered === r.questions_total && r.conflicts_resolved === r.conflicts_total,
-      text: `${r.questions_answered + r.conflicts_resolved}/${r.questions_total + r.conflicts_total} questions answered` },
-    { ok: r.rows_decided === r.rows_total, text: `${r.rows_decided}/${r.rows_total} changes reviewed` },
+      text: `${r.questions_answered + r.conflicts_resolved}/${r.questions_total + r.conflicts_total} questions` },
+    { ok: r.rows_decided === r.rows_total, text: `${r.rows_decided}/${r.rows_total} reviewed` },
   ];
 
   return (
@@ -50,7 +50,7 @@ export default function ReadinessFooter({ project }: { project: Project }) {
         <div className="group relative ml-auto">
           <button className="btn-teal px-5" onClick={finalize} disabled={!r.ready || busy} aria-describedby={!r.ready ? "blockers" : undefined}>
             {busy ? <Spinner /> : r.ready ? <FileCheck2 size={16} /> : <Lock size={16} />}
-            Generate revision brief
+            Generate brief
           </button>
           {!r.ready && (
             <div
@@ -58,7 +58,7 @@ export default function ReadinessFooter({ project }: { project: Project }) {
               role="tooltip"
               className="pointer-events-none absolute bottom-full right-0 mb-2 w-80 rounded-xl bg-ink p-3 text-xs text-white opacity-0 shadow-lift transition group-hover:opacity-100 group-focus-within:opacity-100"
             >
-              <p className="mb-1 font-semibold">Available once:</p>
+              <p className="mb-1 font-semibold">Still open:</p>
               <ul className="list-disc space-y-0.5 pl-4 text-white/85">
                 {r.blockers.map((b) => <li key={b}>{b}</li>)}
               </ul>

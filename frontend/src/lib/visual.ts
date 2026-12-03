@@ -23,28 +23,28 @@ export interface CategoryMeta {
 
 export const CATEGORY: Record<Category, CategoryMeta> = {
   change: {
-    key: "change", label: "Change", meaning: "Replace the printed text with a new value.",
+    key: "change", label: "Change", meaning: "Replace the text.",
     hex: "#0E9F9A", chip: "bg-teal-50 text-teal-700 border-teal/30", Icon: Replace,
   },
   add: {
-    key: "add", label: "Add", meaning: "New text or element to add to the pack.",
+    key: "add", label: "Add", meaning: "Add something new.",
     hex: "#6D5BD0", chip: "bg-violet-50 text-violet-700 border-violet-300", Icon: Plus,
   },
   remove: {
-    key: "remove", label: "Remove", meaning: "Delete this text or element from the pack.",
+    key: "remove", label: "Remove", meaning: "Delete it.",
     hex: "#D64541", chip: "bg-bad-50 text-bad-700 border-bad/30", Icon: Minus,
   },
   empty: {
-    key: "empty", label: "Leave empty", meaning: "Clear this area and do not redraw anything in it.",
+    key: "empty", label: "Leave empty", meaning: "Clear the area. Don't redraw.",
     hex: "#D64541", chip: "bg-bad-50 text-bad-700 border-bad/30", Icon: Ban,
   },
   keep: {
-    key: "keep", label: "No change", meaning: "Checked, and it stays exactly as printed.",
+    key: "keep", label: "No change", meaning: "Checked. Stays as is.",
     hex: "#64748B", chip: "bg-slate-100 text-slate-700 border-slate-300", Icon: Equal,
   },
   protect: {
-    key: "protect", label: "Do not change", meaning: "Not affected. The designer must keep it exactly as printed.",
-    hex: "#64748B", chip: "bg-slate-50 text-slate-600 border-slate-300", Icon: Lock,
+    key: "protect", label: "Do not change", meaning: "Don't touch.",
+    hex: "#475569", chip: "bg-slate-50 text-slate-600 border-slate-300", Icon: Lock,
   },
 };
 
@@ -70,10 +70,10 @@ export interface Attention {
 }
 
 export const ATTENTION: Record<AttentionKey, Omit<Attention, "link">> = {
-  input: { key: "input", label: "Needs your answer", meaning: "The new value is missing. Answer the question to fill it in.", Icon: MessageCircleQuestion },
-  conflict: { key: "conflict", label: "Conflict", meaning: "The email and the artwork disagree. Choose what is right.", Icon: GitCompareArrows },
-  signoff: { key: "signoff", label: "Needs sign-off", meaning: "Legal or regulatory content (nutrition, claims, allergens). A specialist must approve it.", Icon: ShieldAlert },
-  uncertain: { key: "uncertain", label: "Check location", meaning: "PackPilot could not pin the exact text. The box is an estimate.", Icon: AlertTriangle },
+  input: { key: "input", label: "Needs your answer", meaning: "Answer to fill in the new value.", Icon: MessageCircleQuestion },
+  conflict: { key: "conflict", label: "Conflict", meaning: "Email and pack disagree.", Icon: GitCompareArrows },
+  signoff: { key: "signoff", label: "Needs sign-off", meaning: "Legal text. Needs specialist approval.", Icon: ShieldAlert },
+  uncertain: { key: "uncertain", label: "Check location", meaning: "Box is an estimate.", Icon: AlertTriangle },
 };
 
 export function rowAttention(r: BriefRow, p: Project): Attention[] {
@@ -93,11 +93,11 @@ export function rowAttention(r: BriefRow, p: Project): Attention[] {
 export type DisplayStatus = "pending" | "verify" | "approved" | "edited" | "rejected";
 
 export const STATUS: Record<DisplayStatus, { label: string; meaning: string; chip: string; Icon: LucideIcon }> = {
-  pending: { label: "To review", meaning: "Waiting for you to approve, edit or reject.", chip: "bg-white text-ink-soft border-hair", Icon: CircleDashed },
-  verify: { label: "Needs verification", meaning: "Waiting for you, and something needs checking first (see the amber notes).", chip: "bg-amber-50 text-amber-700 border-amber/40", Icon: AlertTriangle },
-  approved: { label: "Approved", meaning: "Goes into the revision brief as shown.", chip: "bg-ok-50 text-ok-700 border-ok/30", Icon: CheckCircle2 },
-  edited: { label: "Approved with edits", meaning: "You changed the wording; your version goes into the brief.", chip: "bg-ok-50 text-ok-700 border-ok/30", Icon: Pencil },
-  rejected: { label: "Rejected", meaning: "Left out of the brief (listed in its appendix for reference).", chip: "bg-slate-100 text-slate-600 border-slate-300", Icon: XCircle },
+  pending: { label: "To review", meaning: "Not decided yet.", chip: "bg-white text-ink-soft border-hair", Icon: CircleDashed },
+  verify: { label: "Check first", meaning: "Not decided. Check the amber flag first.", chip: "bg-amber-50 text-amber-700 border-amber/40", Icon: AlertTriangle },
+  approved: { label: "Approved", meaning: "Goes into the brief.", chip: "bg-ok-50 text-ok-700 border-ok/30", Icon: CheckCircle2 },
+  edited: { label: "Edited", meaning: "Your version goes into the brief.", chip: "bg-ok-50 text-ok-700 border-ok/30", Icon: Pencil },
+  rejected: { label: "Rejected", meaning: "Left out of the brief.", chip: "bg-slate-100 text-slate-600 border-slate-300", Icon: XCircle },
 };
 
 export function displayStatus(r: BriefRow, p: Project): DisplayStatus {

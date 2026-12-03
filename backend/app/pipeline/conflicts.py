@@ -52,11 +52,11 @@ def run_conflicts(ctx: Ctx) -> str:
             _add(ctx, f.kind, f"{row.element} wording differs from the email",
                  f"Remove \"{d['email']}\"", f"Artwork reads \"{d['artwork']}\" ({d['label']}). Difference: {diff}.",
                  [
-                     ConflictOption(id="o1", label=f"Same line: replace the artwork wording \"{d['artwork']}\"",
+                     ConflictOption(id="o1", label="Same line: replace it",
                                     resolves_to="The row replaces the exact text printed on the artwork",
                                     effects=[RowEffect(row_id=row.id, current_value=d["artwork"],
                                                        reason_note=f"User confirmed the printed line \"{d['artwork']}\" is the one the email meant.")]),
-                     ConflictOption(id="o2", label="Different line: leave the printed line unchanged",
+                     ConflictOption(id="o2", label="Different line: keep it",
                                     resolves_to="No change to the printed line; reject this row",
                                     effects=[RowEffect(row_id=row.id, new_value=d["artwork"], new_value_status="final", action="review",
                                                        instruction=f"Leave \"{d['artwork']}\" unchanged; the quoted line is not on this artwork.",
@@ -69,15 +69,15 @@ def run_conflicts(ctx: Ctx) -> str:
             comps = d.get("components") or d["items"]
             blend = len(d["items"]) == 1 and len(comps) > 1
             listed = (f"a blend: '{d['items'][0]}'" if blend else ", ".join(f"'{i}'" for i in d["items"]))
-            _add(ctx, f.kind, f"Email says '{claim}', but the artwork lists {('a blend of ' + ' + '.join(comps)) if blend else ', '.join(comps)}",
+            _add(ctx, f.kind, f"Email: '{claim}'. Pack: {' + '.join(comps)}",
                  f"\"{claim}\" ({', '.join(sids)})",
-                 f"Printed: {listed} ({row.locations[0].label}). Not '{ch.new_value}' alone: also {others}.",
+                 f"Printed: '{d['items'][0]}'" if blend else f"Printed: {listed}",
                  [
-                     ConflictOption(id="o1", label=f"Use '{d['new']}' only: remove {others}",
+                     ConflictOption(id="o1", label=f"Use '{d['new']}' only",
                                     resolves_to=f"Replace '{d['current']}' with '{d['new']}'",
                                     effects=[RowEffect(row_id=row.id, new_value=d["new"], new_value_status="final", action="replace",
                                                        instruction=f"Replace '{d['current']}' with '{d['new']}'.")]),
-                     ConflictOption(id="o2", label=f"Keep {others}: the email is wrong about 'only'",
+                     ConflictOption(id="o2", label=f"Keep {others} too",
                                     resolves_to="Oils stay as printed; reject this row",
                                     effects=[RowEffect(row_id=row.id, new_value=d["current"], new_value_status="final", action="review",
                                                        instruction=f"Leave '{d['current']}' unchanged.",
@@ -92,11 +92,11 @@ def run_conflicts(ctx: Ctx) -> str:
                  f"Change {d['old']} to {d['new']}",
                  "Printed as " + "; ".join(f"'{t}' ({lbl.split(',')[0]})" for t, lbl in variants),
                  [
-                     ConflictOption(id="o1", label=f"Standardise every instance to '{d['new']}'",
+                     ConflictOption(id="o1", label=f"'{d['new']}' everywhere",
                                     resolves_to=f"All locations read '{d['new']}'",
                                     effects=[RowEffect(row_id=row.id, new_value=d["new"], new_value_status="final",
                                                        instruction=f"Replace every instance of the old weight with '{d['new']}' (same style everywhere).")]),
-                     ConflictOption(id="o2", label=f"Keep each location's style: {keep_label}",
+                     ConflictOption(id="o2", label="Keep each style",
                                     resolves_to="Each location keeps its own spacing/style",
                                     effects=[RowEffect(row_id=row.id, new_value=keep_label, new_value_status="final",
                                                        instruction="Replace the weight at each location, keeping that location's style: " + keep_label + ".")]),
@@ -122,12 +122,12 @@ def run_conflicts(ctx: Ctx) -> str:
                                            new_value=format_like(cand, cand, ch.new_value or cand), new_value_status="final",
                                            instruction=f"Replace '{cand}' with '{format_like(cand, cand, ch.new_value or cand)}'.")]))
             n = len(options)
-            options.append(ConflictOption(id=f"o{n + 1}", label="It's not on this artwork: no change",
+            options.append(ConflictOption(id=f"o{n + 1}", label="Not on the pack",
                                           resolves_to="Reject this row",
                                           effects=[RowEffect(row_id=row.id, action="review", new_value_status="final",
                                                              new_value="No change", instruction="No change: not on this artwork.",
                                                              reason_note="User confirmed it is not on this artwork. Reject this row.")]))
-            options.append(ConflictOption(id=f"o{n + 2}", label="Keep the change: the designer will find it",
+            options.append(ConflictOption(id=f"o{n + 2}", label="Keep: designer finds it",
                                           resolves_to="Row kept with an unconfirmed location",
                                           effects=[RowEffect(row_id=row.id, reason_note="User asked the designer to locate it manually.")]))
             finding = "Not found on the artwork (exact, normalised and fuzzy search)."

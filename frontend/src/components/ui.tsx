@@ -20,7 +20,7 @@ export function StatusChip({ s }: { s: RowStatus }) {
   const m = {
     pending: { cls: "bg-canvas text-ink-soft border-hair", icon: <CircleDashed size={12} />, text: "To review" },
     accepted: { cls: "bg-ok-50 text-ok-700 border-ok/20", icon: <CheckCircle2 size={12} />, text: "Approved" },
-    edited: { cls: "bg-ok-50 text-ok-700 border-ok/20", icon: <Pencil size={12} />, text: "Approved with edits" },
+    edited: { cls: "bg-ok-50 text-ok-700 border-ok/20", icon: <Pencil size={12} />, text: "Edited" },
     rejected: { cls: "bg-slate-100 text-slate-600 border-slate-300", icon: <XCircle size={12} />, text: "Rejected" },
   }[s];
   return (
