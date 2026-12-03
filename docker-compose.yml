@@ -1,0 +1,31 @@
+# docker compose up --build   →  http://localhost:5180
+# No .env? It still runs: set DEMO_MODE=true or use "Try demo".
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      network: host
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DEMO_MODE: ${DEMO_MODE:-false}
+    volumes:
+      - projects:/app/backend/data/projects
+      - uploads:/app/backend/data/uploads
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      network: host
+    ports:
+      - "5180:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  projects:
+  uploads:

@@ -1,0 +1,10 @@
+.env
+.git
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+frontend
+backend/data/projects
+backend/data/uploads
+samples
+*.zip

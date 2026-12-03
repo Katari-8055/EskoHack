@@ -1,8 +1,7 @@
-.PHONY: setup dev demo test fixture
+.PHONY: setup dev demo test fixture docker docker-down
 
 setup:
 	python -m pip install -r backend/requirements.txt
-	npm install
 	npm --prefix frontend install
 
 dev:
@@ -12,7 +11,13 @@ demo:
 	npm run dev:demo
 
 test:
-	python -m pytest backend/tests -q
+	npm test
 
 fixture:
 	python backend/scripts/build_demo_fixture.py
+
+docker:
+	docker compose up --build
+
+docker-down:
+	docker compose down
